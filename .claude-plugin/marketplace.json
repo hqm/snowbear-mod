@@ -1,0 +1,5 @@
+{
+  "name": "snowbear-mod",
+  "owner": { "name": "hqm" },
+  "plugins": [{ "name": "snowbear", "source": "./" }]
+}
