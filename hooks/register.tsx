@@ -5,18 +5,32 @@ import type { Visit } from '../types'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
-/** Chance that Snowbear shows up after an ordinary turn. */
-const CHANCE = 0.3
 /** How long Snowbear stays before leaving by himself. */
 const STAY_MS = 25_000
+/** How long he stays when the work is going badly: the line is longer. */
+const TROUBLE_STAY_MS = 45_000
+/** Strain at which Snowbear steps in (see `strain` below). */
+const TROUBLE_AT = 3
+/** The least time between two visits when things go badly, and when they go well. */
+const TROUBLE_GAP_MS = 8 * 60_000
+const GOOD_GAP_MS = 20 * 60_000
+/** Chance of a visit after a turn that went well, once GOOD_GAP_MS has passed. */
+const GOOD_CHANCE = 0.25
+/** Words in a prompt that suggest the user is fed up. */
+const FED_UP = /\b(still|again|not working|doesn'?t work|didn'?t work|broken|wrong|ugh+|argh+|wtf|why (is|does|did|won'?t|can'?t)|give up|frustrat\w*)\b/i
 /** How long an answer to a question stays. */
 const ANSWER_STAY_MS = 90_000
 
 const VOICE = `Answer as Snowbear, a stoic polar bear who helps the user in Claude Code. This is a side question: use no tools and do not continue any task.
 Rules: speak only in the third person as "Snowbear", never "I". Short, flat, deadpan sentences. No exclamation marks, no markdown, no lists. Be actually helpful and correct: give the real answer first, then at most one dry remark. Three sentences at most. Do not quote any show.`
 
-const REMARK = `This is a side request, not part of the task: use no tools and do not continue any work. Write the one line Snowbear, a stoic polar bear who watches over the user in Claude Code, says about what Claude has just been doing in this conversation.
-Rules: one sentence, two at most, under 25 words. Name the actual work in plain words (the file, the fix, the thing checked). Third person only, as "Snowbear", never "I". Flat and deadpan, at most one dry remark. No exclamation marks, no emoji, no markdown, no quotes around the line. Do not quote any show. Reply with the line alone.`
+const RULES = `Third person only, as "Snowbear", never "I". Flat, calm and deadpan; quietly protective, never gushing. No exclamation marks, no emoji, no markdown, no quotes around the line. Do not quote any show. Reply with the line alone.`
+
+const TROUBLE = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who watches over the user in Claude Code, has noticed the work in this conversation is going badly. Write the line he says to keep morale up.
+Name the actual trouble in plain words. If the conversation shows one concrete thing worth trying or checking next, say it. End steady and encouraging, in his dry way. Two sentences, three at most, under 40 words. ${RULES}`
+
+const GOOD = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who watches over the user in Claude Code, has noticed the work in this conversation is going well. Write the one line of quiet approval he gives.
+Name what was actually done in plain words (the file, the fix, the thing that now works). One sentence, two at most, under 22 words. ${RULES}`
 
 // Snowbear, with his blink and paw wave.
 const BEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 76 240 224" width="240" height="224">
@@ -45,29 +59,18 @@ const BEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 76 240 224" w
 </g>
 </svg>`
 
-const IDLE = [
-  'Snowbear is here. Carry on.',
+const WELL = [
+  'The work is going well. Snowbear noticed.',
   'Snowbear reviewed the work. Snowbear has no notes.',
-  'Snowbear suggests water. For the user, not the code.',
-  'Snowbear has been watching. Everything is fine.',
-  'Snowbear recommends a commit before the next adventure.',
-  'Snowbear made tea. It is not for sharing. It can be.',
-  'Snowbear checked the corners. Nothing lives there.',
-  'Snowbear approves of small diffs.',
+  'Steady progress. Snowbear approves.',
+  'Good work. Snowbear suggests water, then more of the same.',
+  'Snowbear has been watching. This is how it is done.',
 ]
-const LONG = [
-  'That took a while. Snowbear kept watch.',
-  'Long turn. Snowbear did squats in the meantime.',
-  'Snowbear waited patiently. Snowbear is good at waiting.',
-]
-const BUSY = [
-  'Many tools were used. Snowbear counted them.',
-  'Busy turn. Snowbear sharpened the axe just in case.',
-  'Snowbear saw a lot of typing. Snowbear respects the effort.',
-]
-const FAILED = [
-  'Something failed in there. Snowbear noticed. Worth a look.',
-  'A tool stumbled. Snowbear does not judge. Check the output.',
+const ROUGH = [
+  'Rough patch. Snowbear has seen worse. One error at a time.',
+  'Things are failing. Snowbear suggests reading the first error again, slowly. Snowbear will wait.',
+  'This is hard. Snowbear is not worried. Try the smallest thing that could work.',
+  'Snowbear sees the trouble. A short break is allowed. The bug will still be there, and so will Snowbear.',
 ]
 const SUMMONED = [
   'Snowbear was called. Snowbear came.',
@@ -90,22 +93,26 @@ async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS
 }
 
 /**
- * Snowbear pops up with one line about what Claude has just been doing, asked
- * of a fork of the conversation once the turn's dispatch is over, so the turn
- * does not wait for it; `fallback` is his line where the fork has no answer.
+ * Snowbear pops up with one line the model writes from a fork of the
+ * conversation, asked once the turn's dispatch is over so the turn does not
+ * wait for it; `fallback` is his line where the fork has no answer.
  */
-function remark($: EngineInterface, note: string, fallback: string): void {
+function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number): void {
   void $.clock.after(0, async () => {
-    const reply = await $.model.fork({ prompt: `${REMARK} ${note}`.trim(), effort: 'low' })
+    const reply = await $.model.fork({ prompt, effort: 'low' })
     const line = reply.isAnswered ? reply.text.trim().replace(/\s+/g, ' ') : ''
-    await appear($, line !== '' && line.length <= 200 ? line : fallback)
+    await appear($, line !== '' && line.length <= 280 ? line : fallback, stayMs)
   })
 }
 
 export const register: Register = on => {
-  let startedAt = 0
   let tools = 0
   let failures = 0
+  let isFedUp = false
+  // How badly the recent turns went: each failed tool call adds one, an errored
+  // or interrupted turn and a fed-up prompt add more, and it halves every turn.
+  let strain = 0
+  let lastVisitAt = 0
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'snowbear',
@@ -154,9 +161,9 @@ export const register: Register = on => {
       return { drop: 'Snowbear has arrived.' }
     }
 
-    startedAt = await $.clock.now()
     tools = 0
     failures = 0
+    isFedUp = FED_UP.test(e.text)
     await update($, visit, () => null)
 
     return next(e)
@@ -174,16 +181,27 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    const seconds = startedAt === 0 ? 0 : ((await $.clock.now()) - startedAt) / 1000
+    const turnStrain =
+      failures + (e.reason === 'error' ? 2 : 0) + (e.reason === 'aborted' ? 1 : 0) + (isFedUp ? 1.5 : 0)
+    strain = strain / 2 + turnStrain
+    const now = await $.clock.now()
+    const quietFor = now - lastVisitAt
 
-    if (failures > 0 && Math.random() < 0.6) {
-      remark($, 'A tool failed during the turn.', pick(FAILED))
-    } else if (seconds > 180 && Math.random() < 0.7) {
-      remark($, 'The turn took several minutes.', pick(LONG))
-    } else if (tools >= 15 && Math.random() < 0.5) {
-      remark($, 'The turn used many tool calls.', pick(BUSY))
-    } else if (Math.random() < CHANCE) {
-      remark($, '', pick(IDLE))
+    if (strain >= TROUBLE_AT && quietFor >= TROUBLE_GAP_MS) {
+      lastVisitAt = now
+      // He has spoken: the same trouble does not bring him straight back.
+      strain = strain / 2
+      remark($, TROUBLE, pick(ROUGH), TROUBLE_STAY_MS)
+    } else if (
+      turnStrain === 0 &&
+      strain < 1 &&
+      tools >= 3 &&
+      e.reason === 'answer' &&
+      quietFor >= GOOD_GAP_MS &&
+      Math.random() < GOOD_CHANCE
+    ) {
+      lastVisitAt = now
+      remark($, GOOD, pick(WELL), STAY_MS)
     }
 
     return next(e)

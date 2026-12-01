@@ -1,6 +1,6 @@
 {
   "name": "snowbear",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Snowbear, a stoic polar bear who pops up above the prompt now and then with a short remark",
   "types": "./types/index.d.ts"
 }
