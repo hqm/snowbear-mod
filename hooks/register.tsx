@@ -7,18 +7,100 @@ const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
 /** How long Snowbear stays when summoned before leaving by himself. */
 const STAY_MS = 25_000
-/** After a turn he stays until the next prompt: the user is often away when it ends. */
-const UNTIL_NEXT_PROMPT = null
-/** Strain at which Snowbear steps in (see `strain` below). */
-const TROUBLE_AT = 2
-/** The least time between two visits when things go badly, and when they go well. */
-const TROUBLE_GAP_MS = 8 * 60_000
-const GOOD_GAP_MS = 8 * 60_000
-/** Chance of a visit after a turn that went well, once GOOD_GAP_MS has passed. */
-const GOOD_CHANCE = 0.6
-/** A turn still went well with this many tool calls at least, and this many failed at most. */
-const GOOD_MIN_TOOLS = 1
-const GOOD_MAX_STRAIN = 1
+
+/**
+ * The rules for when Snowbear comes by himself. They are kept in the mod's
+ * store, which every session shares and reads at the end of each turn, so a
+ * change applies everywhere at once with no restart.
+ */
+type Rules = {
+  /** Chance (0 to 1) of a visit after a turn that went well, once `gap` has passed. */
+  chance: number
+  /** Minutes at least between two visits when things go well. */
+  gap: number
+  /** Minutes at least between two visits when things go badly. */
+  troubleGap: number
+  /** Strain at which he steps in (see `strain` below). */
+  troubleAt: number
+  /** A turn went well with this many tool calls at least... */
+  minTools: number
+  /** ...and this many failed at most. */
+  maxFailures: number
+  /** Seconds he stays after a turn; 0 is until the next prompt (the user is often away when a turn ends). */
+  stay: number
+}
+
+const DEFAULTS: Rules = { chance: 0.6, gap: 8, troubleGap: 8, troubleAt: 2, minTools: 1, maxFailures: 1, stay: 0 }
+
+/** Each rule's name as typed, its range, and what it means. */
+const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; help: string }> = {
+  chance: { name: 'chance', min: 0, max: 1, help: 'chance of a visit after a good turn, 0 to 1 (0 is never)' },
+  gap: { name: 'gap', min: 0, max: 1440, help: 'minutes at least between good-turn visits' },
+  troubleGap: { name: 'trouble-gap', min: 0, max: 1440, help: 'minutes at least between visits when work goes badly' },
+  troubleAt: { name: 'trouble-at', min: 0.5, max: 100, help: 'strain at which he steps in (100 is never)' },
+  minTools: { name: 'min-tools', min: 0, max: 100, help: 'tool calls a turn needs to count as good' },
+  maxFailures: { name: 'max-failures', min: 0, max: 100, help: 'failed tool calls a good turn may have' },
+  stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a turn; 0 is until the next prompt' },
+}
+const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
+const STORE_KEY = 'rules'
+
+const keyOf = (name: string): keyof Rules | undefined => {
+  const wanted = name.toLowerCase().replace(/[-_ ]/g, '')
+
+  return RULE_KEYS.find(k => k.toLowerCase() === wanted)
+}
+
+/** `changes` laid over `base`, each value held to its range; the names it could not use. */
+function withChanges(base: Rules, changes: Record<string, unknown>): { rules: Rules; refused: string[] } {
+  const rules = { ...base }
+  const refused: string[] = []
+
+  for (const [name, raw] of Object.entries(changes)) {
+    const key = keyOf(name)
+    const value = typeof raw === 'number' ? raw : Number(raw)
+
+    if (key === undefined || raw === null || raw === '' || !Number.isFinite(value)) {
+      refused.push(name)
+    } else {
+      rules[key] = Math.min(RULE_SPECS[key].max, Math.max(RULE_SPECS[key].min, value))
+    }
+  }
+
+  return { rules, refused }
+}
+
+async function loadRules($: EngineInterface): Promise<Rules> {
+  const kept = await $.store.get(STORE_KEY)
+
+  // What an older version stored may lack a rule or hold a bad one: defaults fill in.
+  return kept !== null && typeof kept === 'object' ? withChanges(DEFAULTS, kept as Record<string, unknown>).rules : DEFAULTS
+}
+
+const saveRules = async ($: EngineInterface, rules: Rules): Promise<void> => {
+  await $.store.set(STORE_KEY, rules)
+}
+
+const num = (n: number): string => String(Math.round(n * 100) / 100)
+
+/** The rules in Snowbear's own words. */
+function describe(r: Rules): string {
+  const stay = r.stay === 0 ? 'until the next prompt' : `${num(r.stay)} seconds`
+  const good =
+    r.chance === 0
+      ? 'Snowbear does not come after good turns. That rule is off.'
+      : `After a turn that goes well, Snowbear comes ${num(r.chance * 100)} times in 100. A good turn has at least ${num(r.minTools)} tool call${r.minTools === 1 ? '' : 's'} and at most ${num(r.maxFailures)} failed. He waits ${num(r.gap)} minutes between such visits.`
+  const bad = `When work goes badly, Snowbear steps in at strain ${num(r.troubleAt)}. A failed tool call is 1, an errored turn 2, an interrupted turn 1, a fed-up prompt 1.5, and strain halves each turn. He waits ${num(r.troubleGap)} minutes between such visits.`
+
+  return `${good} ${bad} He stays ${stay}, or until Bye, Snowbear. Snowbear always comes when called with /snowbear.`
+}
+
+const settingsList = (r: Rules): string =>
+  RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
+
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. Or ask Claude to change Snowbear's rules.`
+
+const RULES_TOOL = 'mcp__snowbear__rules'
 /** Words in a prompt that suggest the user is fed up. */
 const FED_UP = /\b(still|again|not working|doesn'?t work|didn'?t work|broken|wrong|ugh+|argh+|wtf|why (is|does|did|won'?t|can'?t)|give up|frustrat\w*)\b/i
 /** How long an answer to a question stays. */
@@ -86,12 +168,13 @@ const pick = (lines: readonly string[]): string =>
 
 let seq = 0
 
-async function appear($: EngineInterface, line: string, stayMs: number | null = STAY_MS): Promise<void> {
+async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS): Promise<void> {
   seq += 1
   const mine: Visit = { line, seq }
   await update($, visit, () => mine)
 
-  if (stayMs === null) {
+  // 0: he stays until the next prompt.
+  if (stayMs === 0) {
     return
   }
 
@@ -105,7 +188,7 @@ async function appear($: EngineInterface, line: string, stayMs: number | null = 
  * conversation, asked once the turn's dispatch is over so the turn does not
  * wait for it; `fallback` is his line where the fork has no answer.
  */
-function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number | null): void {
+function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number): void {
   void $.clock.after(0, async () => {
     const reply = await $.model.fork({ prompt, effort: 'low' })
     const line = reply.isAnswered ? reply.text.trim().replace(/\s+/g, ' ') : ''
@@ -125,12 +208,60 @@ export const register: Register = on => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question]',
+      argumentHint: '[question | rules | set <name> <value> | more | less | reset]',
+    })
+    await $.tool.register({
+      name: 'rules',
+      title: "Snowbear's rules",
+      description: `Read or change the rules for when Snowbear, the polar bear of the snowbear mod, pops up above the prompt by himself. Use it when the user asks how often or when Snowbear appears, or asks to make him appear more, less, never, or to stay longer or shorter. action "get" returns the rules; "set" applies \`changes\`, an object of rule name to number; "reset" restores the defaults. Rules: ${RULE_KEYS.map(k => `${k}: ${RULE_SPECS[k].help} (default ${DEFAULTS[k]})`).join('; ')}. A change applies in every session from its next turn, and is kept across restarts. Tell the user the rules the tool returns.`,
+      searchHint: 'snowbear polar bear appear how often rules settings',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['get', 'set', 'reset'] },
+          changes: {
+            type: 'object',
+            properties: Object.fromEntries(RULE_KEYS.map(k => [k, { type: 'number', description: RULE_SPECS[k].help }])),
+            additionalProperties: false,
+          },
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
     })
     // A visit left over from before a reload has no timer to end it.
     await update($, visit, () => null)
 
     return next(e)
+  })
+
+  on('tool.run', { tool: RULES_TOOL }, async ($, e) => {
+    const input: { action?: unknown; changes?: unknown } = e
+    const before = await loadRules($)
+    let rules = before
+    let refused: string[] = []
+
+    if (input.action === 'reset') {
+      rules = DEFAULTS
+    } else if (input.action === 'set') {
+      const changes = input.changes
+
+      if (changes === null || typeof changes !== 'object' || Object.keys(changes).length === 0) {
+        return { deny: `snowbear: "set" needs \`changes\`, such as { "chance": 0.8 }. Names: ${RULE_KEYS.join(', ')}.` }
+      }
+
+      ;({ rules, refused } = withChanges(before, changes as Record<string, unknown>))
+    } else if (input.action !== 'get') {
+      return { deny: 'snowbear: action is "get", "set" or "reset".' }
+    }
+
+    if (rules !== before) {
+      await saveRules($, rules)
+    }
+
+    const said = `${rules !== before ? 'Rules saved; they apply in every session from its next turn. ' : ''}${refused.length > 0 ? `Not changed (unknown name or not a number): ${refused.join(', ')}. ` : ''}${describe(rules)} Settings: ${settingsList(rules)}.`
+
+    return { result: { rules, refused }, content: [{ type: 'text', text: said }] }
   })
 
   on('command.run', { command: 'snowbear' }, async ($, e) => {
@@ -142,8 +273,55 @@ export const register: Register = on => {
       return { text: 'Snowbear has arrived.' }
     }
 
+    const [verb = '', ...rest] = question.toLowerCase().split(/\s+/)
+    const current = await loadRules($)
+    // He says the rules, and the transcript keeps them with the names to change them by.
+    const report = async (rules: Rules, lead: string): Promise<{ text: string }> => {
+      await appear($, `${lead}${describe(rules)}`, ANSWER_STAY_MS)
+
+      return { text: `${lead}${describe(rules)}\n\nSettings: ${settingsList(rules)}.\n${HOW_TO_CHANGE}` }
+    }
+
+    if (verb === 'rules' && rest.length === 0) {
+      return report(current, '')
+    }
+
+    if (verb === 'reset' && rest.length === 0) {
+      await saveRules($, DEFAULTS)
+
+      return report(DEFAULTS, 'Snowbear went back to his usual rules. ')
+    }
+
+    if ((verb === 'more' || verb === 'less') && rest.length === 0) {
+      const isMore = verb === 'more'
+      const { rules } = withChanges(current, {
+        chance: current.chance + (isMore ? 0.2 : -0.2),
+        gap: isMore ? current.gap / 2 : Math.max(1, current.gap) * 2,
+        troubleGap: isMore ? current.troubleGap / 2 : Math.max(1, current.troubleGap) * 2,
+      })
+      await saveRules($, rules)
+
+      return report(rules, isMore ? 'Snowbear will come more often. ' : 'Snowbear will come less often. ')
+    }
+
+    if (verb === 'set') {
+      const [name = '', value = ''] = rest
+      const { rules, refused } = withChanges(current, { [name]: value })
+
+      if (rest.length !== 2 || refused.length > 0) {
+        const text = `Snowbear did not understand. Use /snowbear set <name> <number>. Settings: ${settingsList(current)}.`
+        await appear($, 'Snowbear did not understand. The names are in the transcript.', ANSWER_STAY_MS)
+
+        return { text }
+      }
+
+      await saveRules($, rules)
+
+      return report(rules, 'Snowbear changed the rule. ')
+    }
+
     await appear($, 'Snowbear is thinking.', ANSWER_STAY_MS)
-    const prompt = `${VOICE}\n\nThe user asks Snowbear: ${question}`
+    const prompt = `${VOICE}\n\nIf asked when or how often Snowbear appears, these are his real rules, to be put in his voice: ${describe(current)} ${HOW_TO_CHANGE}\n\nThe user asks Snowbear: ${question}`
     // A fork knows this conversation, so Snowbear can answer about the work; a
     // new session has nothing to fork, and a small model answers alone.
     let reply = await $.model.fork({ prompt, effort: 'low' })
@@ -194,22 +372,23 @@ export const register: Register = on => {
     strain = strain / 2 + turnStrain
     const now = await $.clock.now()
     const quietFor = now - lastVisitAt
+    const rules = await loadRules($)
 
-    if (strain >= TROUBLE_AT && quietFor >= TROUBLE_GAP_MS) {
+    if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
-      remark($, TROUBLE, pick(ROUGH), UNTIL_NEXT_PROMPT)
+      remark($, TROUBLE, pick(ROUGH), rules.stay * 1000)
     } else if (
-      turnStrain <= GOOD_MAX_STRAIN &&
-      strain < TROUBLE_AT &&
-      tools >= GOOD_MIN_TOOLS &&
+      turnStrain <= rules.maxFailures &&
+      strain < rules.troubleAt &&
+      tools >= rules.minTools &&
       e.reason === 'answer' &&
-      quietFor >= GOOD_GAP_MS &&
-      Math.random() < GOOD_CHANCE
+      quietFor >= rules.gap * 60_000 &&
+      Math.random() < rules.chance
     ) {
       lastVisitAt = now
-      remark($, GOOD, pick(WELL), UNTIL_NEXT_PROMPT)
+      remark($, GOOD, pick(WELL), rules.stay * 1000)
     }
 
     return next(e)

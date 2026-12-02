@@ -8,7 +8,27 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 - After a turn he stays until the next prompt is sent or "Bye, Snowbear" is pressed, so he is still there when you come back. When summoned he leaves after 25 seconds (90 after answering a question).
 - Type `/snowbear` to summon him, or `/snowbear <question>` to ask him something. He answers in his own voice, knowing the current conversation; each question costs one small model call.
 
-The odds and his lines are at the top of `hooks/register.tsx`.
+## His rules, and changing them
+
+- `/snowbear rules`: he explains when he comes and how often, with the current settings.
+- `/snowbear set <name> <value>`: change one setting.
+- `/snowbear more`, `/snowbear less`: come more or less often (the chance moves by 0.2, the gaps halve or double).
+- `/snowbear reset`: back to the defaults.
+- Or ask Claude ("make Snowbear appear less"): the mod gives Claude a tool, `mcp__snowbear__rules`, that reads and changes the same settings.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `chance` | 0.6 | chance of a visit after a good turn, 0 to 1 (0 is never) |
+| `gap` | 8 | minutes at least between good-turn visits |
+| `trouble-gap` | 8 | minutes at least between visits when work goes badly |
+| `trouble-at` | 2 | strain at which he steps in (100 is never) |
+| `min-tools` | 1 | tool calls a turn needs to count as good |
+| `max-failures` | 1 | failed tool calls a good turn may have |
+| `stay` | 0 | seconds he stays after a turn; 0 is until the next prompt |
+
+The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
+
+His lines and the defaults are at the top of `hooks/register.tsx`.
 
 ## Install
 
