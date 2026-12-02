@@ -5,17 +5,20 @@ import type { Visit } from '../types'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
-/** How long Snowbear stays before leaving by himself. */
+/** How long Snowbear stays when summoned before leaving by himself. */
 const STAY_MS = 25_000
-/** How long he stays when the work is going badly: the line is longer. */
-const TROUBLE_STAY_MS = 45_000
+/** After a turn he stays until the next prompt: the user is often away when it ends. */
+const UNTIL_NEXT_PROMPT = null
 /** Strain at which Snowbear steps in (see `strain` below). */
-const TROUBLE_AT = 3
+const TROUBLE_AT = 2
 /** The least time between two visits when things go badly, and when they go well. */
 const TROUBLE_GAP_MS = 8 * 60_000
-const GOOD_GAP_MS = 20 * 60_000
+const GOOD_GAP_MS = 8 * 60_000
 /** Chance of a visit after a turn that went well, once GOOD_GAP_MS has passed. */
-const GOOD_CHANCE = 0.25
+const GOOD_CHANCE = 0.6
+/** A turn still went well with this many tool calls at least, and this many failed at most. */
+const GOOD_MIN_TOOLS = 1
+const GOOD_MAX_STRAIN = 1
 /** Words in a prompt that suggest the user is fed up. */
 const FED_UP = /\b(still|again|not working|doesn'?t work|didn'?t work|broken|wrong|ugh+|argh+|wtf|why (is|does|did|won'?t|can'?t)|give up|frustrat\w*)\b/i
 /** How long an answer to a question stays. */
@@ -83,10 +86,15 @@ const pick = (lines: readonly string[]): string =>
 
 let seq = 0
 
-async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS): Promise<void> {
+async function appear($: EngineInterface, line: string, stayMs: number | null = STAY_MS): Promise<void> {
   seq += 1
   const mine: Visit = { line, seq }
   await update($, visit, () => mine)
+
+  if (stayMs === null) {
+    return
+  }
+
   void $.clock.after(stayMs, () =>
     update($, visit, now => (now !== null && now.seq === mine.seq ? null : now)),
   )
@@ -97,7 +105,7 @@ async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS
  * conversation, asked once the turn's dispatch is over so the turn does not
  * wait for it; `fallback` is his line where the fork has no answer.
  */
-function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number): void {
+function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number | null): void {
   void $.clock.after(0, async () => {
     const reply = await $.model.fork({ prompt, effort: 'low' })
     const line = reply.isAnswered ? reply.text.trim().replace(/\s+/g, ' ') : ''
@@ -191,17 +199,17 @@ export const register: Register = on => {
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
-      remark($, TROUBLE, pick(ROUGH), TROUBLE_STAY_MS)
+      remark($, TROUBLE, pick(ROUGH), UNTIL_NEXT_PROMPT)
     } else if (
-      turnStrain === 0 &&
-      strain < 1 &&
-      tools >= 3 &&
+      turnStrain <= GOOD_MAX_STRAIN &&
+      strain < TROUBLE_AT &&
+      tools >= GOOD_MIN_TOOLS &&
       e.reason === 'answer' &&
       quietFor >= GOOD_GAP_MS &&
       Math.random() < GOOD_CHANCE
     ) {
       lastVisitAt = now
-      remark($, GOOD, pick(WELL), STAY_MS)
+      remark($, GOOD, pick(WELL), UNTIL_NEXT_PROMPT)
     }
 
     return next(e)
