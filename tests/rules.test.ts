@@ -1,3 +1,4 @@
+// @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, test } from 'claude-code/testing'
 
 test('rules are explained, changed by command and by tool, and reset', async ($, on) => {

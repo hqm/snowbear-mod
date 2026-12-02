@@ -11,6 +11,7 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 ## His rules, and changing them
 
 - `/snowbear rules`: he explains when he comes and how often, with the current settings.
+- `/snowbear why`: what he decided at the end of the last turns in this session, and why (too few tool calls, the gap, the dice), with the version this session runs.
 - `/snowbear set <name> <value>`: change one setting.
 - `/snowbear more`, `/snowbear less`: come more or less often (the chance moves by 0.2, the gaps halve or double).
 - `/snowbear reset`: back to the defaults.
@@ -25,6 +26,8 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 | `min-tools` | 1 | tool calls a turn needs to count as good |
 | `max-failures` | 1 | failed tool calls a good turn may have |
 | `stay` | 0 | seconds he stays after a turn; 0 is until the next prompt |
+
+Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 
 The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
 

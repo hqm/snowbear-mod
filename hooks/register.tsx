@@ -98,9 +98,26 @@ function describe(r: Rules): string {
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. Or ask Claude to change Snowbear's rules.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
+/** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
+const VERSION = '0.7.0'
+
+/**
+ * The prompts a person sent. Any other (a background task's notification, a
+ * peer session's message, a schedule, another plugin) starts a turn too, and
+ * must not send Snowbear away before the person has seen him.
+ */
+const PERSON_PROMPTS: readonly string[] = ['composer', 'bridge', 'sdk', 'unclassified']
+
+/** What he decided at the end of the last turns, for `/snowbear why`. */
+const notes: string[] = []
+const NOTES_KEPT = 8
+const note = (at: number, text: string): void => {
+  notes.push(`${new Date(at).toTimeString().slice(0, 8)} ${text}`)
+  notes.splice(0, Math.max(0, notes.length - NOTES_KEPT))
+}
 /** Words in a prompt that suggest the user is fed up. */
 const FED_UP = /\b(still|again|not working|doesn'?t work|didn'?t work|broken|wrong|ugh+|argh+|wtf|why (is|does|did|won'?t|can'?t)|give up|frustrat\w*)\b/i
 /** How long an answer to a question stays. */
@@ -192,7 +209,9 @@ function remark($: EngineInterface, prompt: string, fallback: string, stayMs: nu
   void $.clock.after(0, async () => {
     const reply = await $.model.fork({ prompt, effort: 'low' })
     const line = reply.isAnswered ? reply.text.trim().replace(/\s+/g, ' ') : ''
-    await appear($, line !== '' && line.length <= 280 ? line : fallback, stayMs)
+    const isOwn = line !== '' && line.length <= 280
+    await appear($, isOwn ? line : fallback, stayMs)
+    note(await $.clock.now(), `  he appeared, with ${isOwn ? 'a line about the work' : `a stock line (${reply.isAnswered ? 'the reply was empty or too long' : `no reply: ${reply.reason}`})`}`)
   })
 }
 
@@ -208,7 +227,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question | rules | set <name> <value> | more | less | reset]',
+      argumentHint: '[question | rules | why | set <name> <value> | more | less | reset]',
     })
     await $.tool.register({
       name: 'rules',
@@ -282,6 +301,17 @@ export const register: Register = on => {
       return { text: `${lead}${describe(rules)}\n\nSettings: ${settingsList(rules)}.\n${HOW_TO_CHANGE}` }
     }
 
+    if (verb === 'why' && rest.length === 0) {
+      const version = VERSION
+      const text =
+        notes.length === 0
+          ? `Snowbear ${version} has seen no turn end in this session since it started or reloaded.`
+          : `Snowbear ${version}, the last turns in this session, oldest first:\n${notes.join('\n')}`
+      await appear($, 'Snowbear wrote his reasons in the transcript.', ANSWER_STAY_MS)
+
+      return { text }
+    }
+
     if (verb === 'rules' && rest.length === 0) {
       return report(current, '')
     }
@@ -349,8 +379,13 @@ export const register: Register = on => {
 
     tools = 0
     failures = 0
-    isFedUp = FED_UP.test(e.text)
-    await update($, visit, () => null)
+
+    if (PERSON_PROMPTS.includes(e.origin.kind)) {
+      isFedUp = FED_UP.test(e.text)
+      await update($, visit, () => null)
+    } else {
+      isFedUp = false
+    }
 
     return next(e)
   })
@@ -367,6 +402,11 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    // A subagent's run ends with one of these too: only the main turn counts.
+    if (e.agentId !== undefined) {
+      return next(e)
+    }
+
     const turnStrain =
       failures + (e.reason === 'error' ? 2 : 0) + (e.reason === 'aborted' ? 1 : 0) + (isFedUp ? 1.5 : 0)
     strain = strain / 2 + turnStrain
@@ -374,21 +414,33 @@ export const register: Register = on => {
     const quietFor = now - lastVisitAt
     const rules = await loadRules($)
 
+    const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
+
     if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
+      note(now, `${facts}: trouble, he comes`)
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
       remark($, TROUBLE, pick(ROUGH), rules.stay * 1000)
-    } else if (
-      turnStrain <= rules.maxFailures &&
-      strain < rules.troubleAt &&
-      tools >= rules.minTools &&
-      e.reason === 'answer' &&
-      quietFor >= rules.gap * 60_000 &&
-      Math.random() < rules.chance
-    ) {
-      lastVisitAt = now
-      remark($, GOOD, pick(WELL), rules.stay * 1000)
+    } else {
+      const blocks = [
+        strain >= rules.troubleAt ? `trouble, but he came less than ${num(rules.troubleGap)} min ago` : '',
+        e.reason !== 'answer' ? 'the turn did not end with an answer' : '',
+        tools < rules.minTools ? `fewer than ${num(rules.minTools)} tool calls` : '',
+        turnStrain > rules.maxFailures ? 'too much went wrong in the turn' : '',
+        quietFor < rules.gap * 60_000 ? `he came less than ${num(rules.gap)} min ago` : '',
+      ].filter(b => b !== '')
+      const roll = Math.random()
+
+      if (blocks.length > 0) {
+        note(now, `${facts}: no visit (${blocks.join('; ')})`)
+      } else if (roll >= rules.chance) {
+        note(now, `${facts}: a good turn, but the dice said no (rolled ${num(roll)}, needs under ${num(rules.chance)})`)
+      } else {
+        note(now, `${facts}: a good turn, he comes`)
+        lastVisitAt = now
+        remark($, GOOD, pick(WELL), rules.stay * 1000)
+      }
     }
 
     return next(e)
