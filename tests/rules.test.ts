@@ -18,7 +18,7 @@ test('rules are explained, changed by command and by tool, and reset', async ($,
 
   const said = await $.command.run({ command: 'snowbear', args: 'rules' })
   expect(said.text).toMatch(/comes 60 times in 100/)
-  expect(said.text).toMatch(/until the next prompt/)
+  expect(said.text).toMatch(/He stays 25 seconds after a good turn and 45 seconds when work goes badly/)
   expect(said.text).toMatch(/\/snowbear set <name> <value>/)
 
   const set = await $.command.run({ command: 'snowbear', args: 'set chance 0.9' })
@@ -30,6 +30,10 @@ test('rules are explained, changed by command and by tool, and reset', async ($,
 
   await $.command.run({ command: 'snowbear', args: 'less' })
   expect((kept as { gap: number }).gap).toBe(16)
+
+  await $.command.run({ command: 'snowbear', args: 'set stay 0' })
+  const forever = await $.command.run({ command: 'snowbear', args: 'set trouble-stay 0' })
+  expect(forever.text).toMatch(/He stays until the next prompt,/)
 
   const tool = await $.tool.run({ tool: 'mcp__snowbear__rules', action: 'set', changes: { stay: 30, chance: 5 } })
   expect((tool.result as { rules: { stay: number; chance: number } }).rules).toMatchObject({ stay: 30, chance: 1 })

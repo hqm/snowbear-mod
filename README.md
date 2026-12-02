@@ -5,7 +5,7 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 - When the work is going badly (a couple of failed tool calls, errored or interrupted turns, a fed-up prompt), he steps in with a helpful, encouraging line, at most once every 8 minutes.
 - When the work is going well, he often gives a line of quiet approval about what was done: about three turns in five that used a tool and had at most one failed call, and at most once every 8 minutes.
 - Each of these lines is one small model call that can see the conversation.
-- After a turn he stays until the next prompt is sent or "Bye, Snowbear" is pressed, so he is still there when you come back. When summoned he leaves after 25 seconds (90 after answering a question).
+- He leaves by himself after 25 seconds (45 when things are going badly), or sooner when the next prompt is sent or "Bye, Snowbear" is pressed. To have him wait until the next prompt, so he is still there when you come back: `/snowbear set stay 0` and `/snowbear set trouble-stay 0`. When summoned he leaves after 25 seconds (90 after answering a question).
 - Type `/snowbear` to summon him, or `/snowbear <question>` to ask him something. He answers in his own voice, knowing the current conversation; each question costs one small model call.
 
 ## His rules, and changing them
@@ -25,7 +25,8 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 | `trouble-at` | 2 | strain at which he steps in (100 is never) |
 | `min-tools` | 1 | tool calls a turn needs to count as good |
 | `max-failures` | 1 | failed tool calls a good turn may have |
-| `stay` | 0 | seconds he stays after a turn; 0 is until the next prompt |
+| `stay` | 25 | seconds he stays after a good turn; 0 is until the next prompt |
+| `trouble-stay` | 45 | seconds he stays when work goes badly; 0 is until the next prompt |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 

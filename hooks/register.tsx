@@ -26,11 +26,13 @@ type Rules = {
   minTools: number
   /** ...and this many failed at most. */
   maxFailures: number
-  /** Seconds he stays after a turn; 0 is until the next prompt (the user is often away when a turn ends). */
+  /** Seconds he stays after a turn that went well; 0 is until the next prompt. */
   stay: number
+  /** Seconds he stays when things go badly (the line is longer); 0 is until the next prompt. */
+  troubleStay: number
 }
 
-const DEFAULTS: Rules = { chance: 0.6, gap: 8, troubleGap: 8, troubleAt: 2, minTools: 1, maxFailures: 1, stay: 0 }
+const DEFAULTS: Rules = { chance: 0.6, gap: 8, troubleGap: 8, troubleAt: 2, minTools: 1, maxFailures: 1, stay: 25, troubleStay: 45 }
 
 /** Each rule's name as typed, its range, and what it means. */
 const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; help: string }> = {
@@ -40,7 +42,8 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   troubleAt: { name: 'trouble-at', min: 0.5, max: 100, help: 'strain at which he steps in (100 is never)' },
   minTools: { name: 'min-tools', min: 0, max: 100, help: 'tool calls a turn needs to count as good' },
   maxFailures: { name: 'max-failures', min: 0, max: 100, help: 'failed tool calls a good turn may have' },
-  stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a turn; 0 is until the next prompt' },
+  stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a good turn; 0 is until the next prompt' },
+  troubleStay: { name: 'trouble-stay', min: 0, max: 3600, help: 'seconds he stays when work goes badly; 0 is until the next prompt' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
 const STORE_KEY = 'rules'
@@ -85,24 +88,26 @@ const num = (n: number): string => String(Math.round(n * 100) / 100)
 
 /** The rules in Snowbear's own words. */
 function describe(r: Rules): string {
-  const stay = r.stay === 0 ? 'until the next prompt' : `${num(r.stay)} seconds`
+  const until = (seconds: number): string => (seconds === 0 ? 'until the next prompt' : `${num(seconds)} seconds`)
+  const stay =
+    r.stay === r.troubleStay ? until(r.stay) : `${until(r.stay)} after a good turn and ${until(r.troubleStay)} when work goes badly`
   const good =
     r.chance === 0
       ? 'Snowbear does not come after good turns. That rule is off.'
       : `After a turn that goes well, Snowbear comes ${num(r.chance * 100)} times in 100. A good turn has at least ${num(r.minTools)} tool call${r.minTools === 1 ? '' : 's'} and at most ${num(r.maxFailures)} failed. He waits ${num(r.gap)} minutes between such visits.`
   const bad = `When work goes badly, Snowbear steps in at strain ${num(r.troubleAt)}. A failed tool call is 1, an errored turn 2, an interrupted turn 1, a fed-up prompt 1.5, and strain halves each turn. He waits ${num(r.troubleGap)} minutes between such visits.`
 
-  return `${good} ${bad} He stays ${stay}, or until Bye, Snowbear. Snowbear always comes when called with /snowbear.`
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.7.0'
+const VERSION = '0.8.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -421,7 +426,7 @@ export const register: Register = on => {
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
-      remark($, TROUBLE, pick(ROUGH), rules.stay * 1000)
+      remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000)
     } else {
       const blocks = [
         strain >= rules.troubleAt ? `trouble, but he came less than ${num(rules.troubleGap)} min ago` : '',

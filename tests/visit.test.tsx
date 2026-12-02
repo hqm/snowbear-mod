@@ -5,7 +5,8 @@ const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop'
 
 test('after a good turn Snowbear comes by himself and stays', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  on('store.get', () => ({ value: { chance: 1, gap: 0 } }))
+  let stay = 0
+  on('store.get', () => ({ value: { chance: 1, gap: 0, stay } }))
   on('command.register', () => ({ value: { command: 'snowbear' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__snowbear__rules' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -45,4 +46,17 @@ test('after a good turn Snowbear comes by himself and stays', async ($, on) => {
   const gone = await $.ui.mount(ABOVE)
   expect(await gone.find({ type: 'Text', text: /Snowbear saw/ })).toBeUndefined()
   await gone.unmount()
+
+  // With a stay in seconds he leaves by himself.
+  stay = 25
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.turn.complete({ answer: 'Done.', durationMs: 10, isAborted: false, turnId: 't2', reason: 'answer' })
+  await clock.advance(10)
+  const back = await $.ui.mount(ABOVE)
+  expect((await back.find({ type: 'Text', text: /Snowbear/ }))?.text).toMatch(/Snowbear saw the listing/)
+  await back.unmount()
+  await clock.advance(26_000)
+  const left = await $.ui.mount(ABOVE)
+  expect(await left.find({ type: 'Text', text: /Snowbear saw/ })).toBeUndefined()
+  await left.unmount()
 })
