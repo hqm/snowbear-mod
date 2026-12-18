@@ -14,11 +14,10 @@ Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Both take
 
 - After 15 quiet minutes following a turn, he does a sitting and says what he did, then stays until the next prompt. The first time in a session, and now and then after, he says it is his hobby, for when things are not busy, so it is not taken for the work.
 - When a prompt is small talk ("how was your weekend") and the turn used no tools, he brings up both hobbies.
-- Now and then (one good-turn visit in five) he adds a line about one of them.
 - Each mention has a button to see it: a small drawing of the ship or the tree as it stands now.
 - `/snowbear hobby` shows both, and `/snowbear ship` or `/snowbear tree` shows one. Ask him about them with `/snowbear <question>`.
 
-Hobby mentions come at most once every 30 minutes, and never while the work is going badly.
+Unprompted, he brings them up only in a lull, and at most once every 5 hours across all sessions: about twice a working day. In between he keeps working on them quietly. Small talk is your choice, so there he joins in whenever it has been half an hour. He never brings them up while the work is going badly. To also have good-turn visits mention them now and then, set `hobby-chance` (for example 0.2); those are held to the same 5-hour gap.
 
 ## His rules, and changing them
 
@@ -40,8 +39,8 @@ Hobby mentions come at most once every 30 minutes, and never while the work is g
 | `stay` | 25 | seconds he stays after a good turn; 0 is until the next prompt |
 | `trouble-stay` | 45 | seconds he stays when work goes badly; 0 is until the next prompt |
 | `lull` | 15 | minutes of quiet after a turn before he brings up his hobbies; 0 is never |
-| `hobby-gap` | 30 | minutes at least between mentions of his hobbies |
-| `hobby-chance` | 0.2 | chance a good-turn visit also mentions a hobby, 0 to 1 |
+| `hobby-gap` | 300 | minutes at least between unprompted mentions of his hobbies, across all sessions |
+| `hobby-chance` | 0 | chance a good-turn visit also mentions a hobby, 0 to 1 |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 

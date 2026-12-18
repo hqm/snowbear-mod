@@ -15,12 +15,14 @@ export type Hobbies = {
   next: Hobby
   /** When the last sitting was, so many idle sessions do not each count one. */
   lastSittingAt: number
+  /** When he last brought them up unprompted, in any session: they share the gap. */
+  lastMentionAt: number
 }
 
 /** Where a hobby stands: its stage (0 to 5) and, for ships, which ship. */
 export type Progress = { hobby: Hobby; stage: number; number: number }
 
-export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0 }
+export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0, lastMentionAt: 0 }
 export const SITTINGS_PER_STAGE = 3
 export const STAGES = 6
 
@@ -33,12 +35,14 @@ export function hobbiesFrom(kept: unknown): Hobbies {
   }
 
   const k = kept as Record<string, unknown>
+  const time = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
   return {
     ship: count(k.ship),
     tree: count(k.tree),
     next: k.next === 'ship' ? 'ship' : 'tree',
-    lastSittingAt: typeof k.lastSittingAt === 'number' && Number.isFinite(k.lastSittingAt) ? k.lastSittingAt : 0,
+    lastSittingAt: time(k.lastSittingAt),
+    lastMentionAt: time(k.lastMentionAt),
   }
 }
 

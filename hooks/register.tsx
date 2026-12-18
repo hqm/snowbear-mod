@@ -34,9 +34,9 @@ type Rules = {
   troubleStay: number
   /** Minutes of quiet after a turn before he brings up his hobbies; 0 is never. */
   lull: number
-  /** Minutes at least between two mentions of his hobbies. */
+  /** Minutes at least between two unprompted mentions of his hobbies, across all sessions. */
   hobbyGap: number
-  /** Chance (0 to 1) that a good-turn visit also mentions a hobby. */
+  /** Chance (0 to 1) that a good-turn visit also mentions a hobby (still held to `hobbyGap`). */
   hobbyChance: number
 }
 
@@ -50,8 +50,9 @@ const DEFAULTS: Rules = {
   stay: 25,
   troubleStay: 45,
   lull: 15,
-  hobbyGap: 30,
-  hobbyChance: 0.2,
+  // About twice in a working day, in a lull: not more.
+  hobbyGap: 300,
+  hobbyChance: 0,
 }
 
 /** Each rule's name as typed, its range, and what it means. */
@@ -65,7 +66,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a good turn; 0 is until the next prompt' },
   troubleStay: { name: 'trouble-stay', min: 0, max: 3600, help: 'seconds he stays when work goes badly; 0 is until the next prompt' },
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
-  hobbyGap: { name: 'hobby-gap', min: 0, max: 1440, help: 'minutes at least between mentions of his hobbies' },
+  hobbyGap: { name: 'hobby-gap', min: 0, max: 1440, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
@@ -121,7 +122,8 @@ function describe(r: Rules): string {
   const bad = `When work goes badly, Snowbear steps in at strain ${num(r.troubleAt)}. A failed tool call is 1, an errored turn 2, an interrupted turn 1, a fed-up prompt 1.5, and strain halves each turn. He waits ${num(r.troubleGap)} minutes between such visits.`
 
   const lull = r.lull === 0 ? 'not after quiet spells' : `after ${num(r.lull)} quiet minutes`
-  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. He brings them up ${lull}, during small talk, and in ${num(r.hobbyChance * 100)} good-turn visits in 100, at most once every ${num(r.hobbyGap)} minutes.`
+  const unprompted = r.hobbyChance === 0 ? lull : `${lull} and in ${num(r.hobbyChance * 100)} good-turn visits in 100`
+  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes across all sessions. He also talks about them during small talk.`
 
   return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies} Snowbear always comes when called with /snowbear.`
 }
@@ -133,7 +135,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.9.1'
+const VERSION = '0.9.2'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -162,6 +164,7 @@ const SMALL_TALK =
 const HOBBIES_KEY = 'hobbies'
 const loadHobbies = async ($: EngineInterface): Promise<Hobbies> => hobbiesFrom(await $.store.get(HOBBIES_KEY))
 const bothOf = (h: Hobbies): Progress[] => [progressOf(h, 'ship'), progressOf(h, 'tree')]
+const SMALL_TALK_GAP_MS = 30 * 60_000
 const PROUD = ['Snowbear is not bragging.', 'It takes time. Snowbear has time.', 'Patience. Then more patience.']
 /** How long an answer to a question stays. */
 const ANSWER_STAY_MS = 90_000
@@ -284,7 +287,7 @@ async function showHobbies($: EngineInterface, only?: Hobby): Promise<string> {
  * A quiet spell after a turn: a sitting on a hobby, and maybe a word about it.
  * Resolves the time he came, or 0 when he stayed away.
  */
-async function lull($: EngineInterface, rules: Rules, strain: number, lastHobbyAt: number): Promise<number> {
+async function lull($: EngineInterface, rules: Rules, strain: number): Promise<number> {
   const now = await $.clock.now()
   let hobbies = await loadHobbies($)
   let sat: Hobby | undefined
@@ -301,7 +304,9 @@ async function lull($: EngineInterface, rules: Rules, strain: number, lastHobbyA
   const blocks = [
     strain >= rules.troubleAt ? 'the work is in trouble' : '',
     here?.kind === 'trouble' ? 'his trouble line is still up' : '',
-    lastHobbyAt !== 0 && now - lastHobbyAt < rules.hobbyGap * 60_000 ? `he mentioned a hobby less than ${num(rules.hobbyGap)} min ago` : '',
+    hobbies.lastMentionAt !== 0 && now - hobbies.lastMentionAt < rules.hobbyGap * 60_000
+      ? `he brought up a hobby less than ${num(rules.hobbyGap)} min ago`
+      : '',
   ].filter(b => b !== '')
   const what = sat === undefined ? 'no sitting (another session had one)' : `a sitting on the ${sat === 'ship' ? 'ship' : 'juniper'}`
 
@@ -319,6 +324,7 @@ async function lull($: EngineInterface, rules: Rules, strain: number, lastHobbyA
   hasExplainedHobby = true
   const line = explains ? `${hobbyIntro(hobby)} ${said}` : said
   note(now, `quiet for ${num(rules.lull)} min: ${what}; he comes to say so`)
+  await $.store.set(HOBBIES_KEY, { ...hobbies, lastMentionAt: now })
   // He waits for the person to come back.
   await appear($, line, 0, { kind: 'hobby', offer: [hobby] })
 
@@ -539,7 +545,8 @@ export const register: Register = on => {
     const quietFor = now - lastVisitAt
     const rules = await loadRules($)
 
-    const hobbyQuiet = now - lastHobbyAt >= rules.hobbyGap * 60_000 || lastHobbyAt === 0
+    // Small talk is the person's choice: he joins in at most every half hour.
+    const smallTalkQuiet = lastHobbyAt === 0 || now - lastHobbyAt >= SMALL_TALK_GAP_MS
     // When the turn has ended and nobody writes for a while, he works on a hobby, and may say so.
     lullTimer?.cancel()
     lullTimer =
@@ -547,10 +554,9 @@ export const register: Register = on => {
         ? undefined
         : $.clock.after(rules.lull * 60_000, async () => {
             lullTimer = undefined
-            const cameAt = await lull($, rules, strain, lastHobbyAt)
+            const cameAt = await lull($, rules, strain)
 
             if (cameAt !== 0) {
-              lastHobbyAt = cameAt
               lastVisitAt = cameAt
             }
           })
@@ -563,7 +569,7 @@ export const register: Register = on => {
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
       remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000, 'trouble')
-    } else if (isSmallTalk && tools === 0 && e.reason === 'answer' && strain < rules.troubleAt && hobbyQuiet) {
+    } else if (isSmallTalk && tools === 0 && e.reason === 'answer' && strain < rules.troubleAt && smallTalkQuiet) {
       // Small talk: he joins in with his hobbies, and offers to show them.
       note(now, `${facts}: small talk, he brings up his hobbies`)
       lastVisitAt = now
@@ -588,11 +594,13 @@ export const register: Register = on => {
         lastVisitAt = now
         const hobbyRoll = Math.random()
 
-        if (hobbyQuiet && hobbyRoll < rules.hobbyChance) {
-          // Now and then he mentions a hobby on the way out.
-          const p = progressOf(await loadHobbies($), hobbyRoll < rules.hobbyChance / 2 ? 'ship' : 'tree')
+        const hobbies = rules.hobbyChance > 0 ? await loadHobbies($) : undefined
+
+        if (hobbies !== undefined && hobbyRoll < rules.hobbyChance && now - hobbies.lastMentionAt >= rules.hobbyGap * 60_000) {
+          // Where hobby-chance is set, he mentions a hobby on the way out, held to the same gap.
+          const p = progressOf(hobbies, hobbyRoll < rules.hobbyChance / 2 ? 'ship' : 'tree')
           note(now, `${facts}: a good turn, he comes, and mentions his ${p.hobby === 'ship' ? 'ship' : 'juniper'}`)
-          lastHobbyAt = now
+          await $.store.set(HOBBIES_KEY, { ...hobbies, lastMentionAt: now })
           remark($, GOOD, pick(WELL), rules.stay * 1000, 'good', {
             line: `Off the clock: ${subject(p).toLowerCase()}, ${caption(p)}.`,
             offer: [p.hobby],
