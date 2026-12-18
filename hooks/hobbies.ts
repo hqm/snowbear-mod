@@ -94,6 +94,12 @@ export function sittingLine(p: Progress): string {
   ][p.stage] ?? 'Snowbear tended the juniper.'
 }
 
+/** What the hobby is to him, so a quiet-spell line is not mistaken for the work. */
+export const hobbyIntro = (hobby: Hobby): string =>
+  hobby === 'ship'
+    ? "Ships in bottles are Snowbear's hobby. He works on them when things are not busy."
+    : "The juniper bonsai is Snowbear's hobby. He tends it when things are not busy."
+
 /** Both hobbies as they stand, as one sentence each. */
 export const standing = (ps: readonly Progress[]): string =>
   ps.map(p => `${subject(p)}: ${caption(p)}.`).join(' ')

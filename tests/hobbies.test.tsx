@@ -58,7 +58,9 @@ test('after a quiet spell he works on a hobby, offers to show it, and shows it',
   await clock.advance(2 * 60_000)
   expect(kept.hobbies).toMatchObject({ tree: 1, ship: 0, next: 'ship' })
   const ui = await $.ui.mount(ABOVE)
-  expect((await ui.find({ type: 'Text', text: /Snowbear/ }))?.text).toMatch(/juniper cutting/)
+  const said = (await ui.find({ type: 'Text', text: /Snowbear/ }))?.text
+  // The first quiet-spell mention says what this is: his hobby, for when things are not busy.
+  expect(said).toMatch(/^The juniper bonsai is Snowbear's hobby\. He tends it when things are not busy\. Snowbear potted a juniper cutting/)
   expect(await ui.find({ type: 'Button', key: 'show' })).toBeDefined()
   await ui.press({ key: 'show' })
   const drawn = (await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)

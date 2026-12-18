@@ -12,7 +12,7 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 
 Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Both take skill and patience, and both grow slowly across sessions: every quiet spell is one sitting, he alternates between them, and three sittings take one to its next stage (six stages each). A finished ship goes on the shelf and the next one is started.
 
-- After 15 quiet minutes following a turn, he does a sitting and says what he did, then stays until the next prompt.
+- After 15 quiet minutes following a turn, he does a sitting and says what he did, then stays until the next prompt. The first time in a session, and now and then after, he says it is his hobby, for when things are not busy, so it is not taken for the work.
 - When a prompt is small talk ("how was your weekend") and the turn used no tools, he brings up both hobbies.
 - Now and then (one good-turn visit in five) he adds a line about one of them.
 - Each mention has a button to see it: a small drawing of the ship or the tree as it stands now.

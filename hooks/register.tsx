@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Visit } from '../types'
 import type { Hobbies, Hobby, Progress } from './hobbies'
-import { caption, hobbiesFrom, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
+import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
@@ -133,7 +133,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.9.0'
+const VERSION = '0.9.1'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -145,6 +145,10 @@ const PERSON_PROMPTS: readonly string[] = ['composer', 'bridge', 'sdk', 'unclass
 /** What he decided at the end of the last turns, for `/snowbear why`. */
 const notes: string[] = []
 const NOTES_KEPT = 8
+/** Whether he has said, since this module loaded, that the hobby is his, for quiet times. */
+let hasExplainedHobby = false
+/** Chance that a later quiet-spell mention says so again. */
+const EXPLAIN_CHANCE = 0.4
 const note = (at: number, text: string): void => {
   notes.push(`${new Date(at).toTimeString().slice(0, 8)} ${text}`)
   notes.splice(0, Math.max(0, notes.length - NOTES_KEPT))
@@ -309,7 +313,11 @@ async function lull($: EngineInterface, rules: Rules, strain: number, lastHobbyA
 
   const hobby = sat ?? hobbies.next
   const p = progressOf(hobbies, hobby)
-  const line = sat === undefined ? `It is quiet. ${subject(p)}: ${caption(p)}. Snowbear can show it.` : sittingLine(p)
+  const said = sat === undefined ? `It is quiet. ${subject(p)}: ${caption(p)}. Snowbear can show it.` : sittingLine(p)
+  // The first time, and now and then after, he says what this is, so it is not taken for the work.
+  const explains = !hasExplainedHobby || Math.random() < EXPLAIN_CHANCE
+  hasExplainedHobby = true
+  const line = explains ? `${hobbyIntro(hobby)} ${said}` : said
   note(now, `quiet for ${num(rules.lull)} min: ${what}; he comes to say so`)
   // He waits for the person to come back.
   await appear($, line, 0, { kind: 'hobby', offer: [hobby] })
