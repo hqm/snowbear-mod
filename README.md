@@ -8,6 +8,18 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 - He leaves by himself after 25 seconds (45 when things are going badly), or sooner when the next prompt is sent or "Bye, Snowbear" is pressed. To have him wait until the next prompt, so he is still there when you come back: `/snowbear set stay 0` and `/snowbear set trouble-stay 0`. When summoned he leaves after 25 seconds (90 after answering a question).
 - Type `/snowbear` to summon him, or `/snowbear <question>` to ask him something. He answers in his own voice, knowing the current conversation; each question costs one small model call.
 
+## His hobbies
+
+Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Both take skill and patience, and both grow slowly across sessions: every quiet spell is one sitting, he alternates between them, and three sittings take one to its next stage (six stages each). A finished ship goes on the shelf and the next one is started.
+
+- After 15 quiet minutes following a turn, he does a sitting and says what he did, then stays until the next prompt.
+- When a prompt is small talk ("how was your weekend") and the turn used no tools, he brings up both hobbies.
+- Now and then (one good-turn visit in five) he adds a line about one of them.
+- Each mention has a button to see it: a small drawing of the ship or the tree as it stands now.
+- `/snowbear hobby` shows both, and `/snowbear ship` or `/snowbear tree` shows one. Ask him about them with `/snowbear <question>`.
+
+Hobby mentions come at most once every 30 minutes, and never while the work is going badly.
+
 ## His rules, and changing them
 
 - `/snowbear rules`: he explains when he comes and how often, with the current settings.
@@ -27,12 +39,15 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 | `max-failures` | 1 | failed tool calls a good turn may have |
 | `stay` | 25 | seconds he stays after a good turn; 0 is until the next prompt |
 | `trouble-stay` | 45 | seconds he stays when work goes badly; 0 is until the next prompt |
+| `lull` | 15 | minutes of quiet after a turn before he brings up his hobbies; 0 is never |
+| `hobby-gap` | 30 | minutes at least between mentions of his hobbies |
+| `hobby-chance` | 0.2 | chance a good-turn visit also mentions a hobby, 0 to 1 |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 
 The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
 
-His lines and the defaults are at the top of `hooks/register.tsx`.
+His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`.
 
 ## Install
 

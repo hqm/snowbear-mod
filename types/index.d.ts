@@ -1,4 +1,13 @@
-export type Visit = { line: string; seq: number }
+export type Visit = {
+  line: string
+  seq: number
+  /** What brought him: trouble keeps its line up over a hobby mention. */
+  kind?: 'trouble' | 'good' | 'hobby' | 'summoned'
+  /** Hobbies he offers to show, as a button. */
+  offer?: ('ship' | 'tree')[]
+  /** Hobbies he is showing, with the stage each stood at. */
+  show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
+}
 
 declare module 'claude-code' {
   interface PluginState {

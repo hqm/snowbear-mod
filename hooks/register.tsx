@@ -2,6 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Visit } from '../types'
+import type { Hobbies, Hobby, Progress } from './hobbies'
+import { caption, hobbiesFrom, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
@@ -30,9 +32,27 @@ type Rules = {
   stay: number
   /** Seconds he stays when things go badly (the line is longer); 0 is until the next prompt. */
   troubleStay: number
+  /** Minutes of quiet after a turn before he brings up his hobbies; 0 is never. */
+  lull: number
+  /** Minutes at least between two mentions of his hobbies. */
+  hobbyGap: number
+  /** Chance (0 to 1) that a good-turn visit also mentions a hobby. */
+  hobbyChance: number
 }
 
-const DEFAULTS: Rules = { chance: 0.6, gap: 8, troubleGap: 8, troubleAt: 2, minTools: 1, maxFailures: 1, stay: 25, troubleStay: 45 }
+const DEFAULTS: Rules = {
+  chance: 0.6,
+  gap: 8,
+  troubleGap: 8,
+  troubleAt: 2,
+  minTools: 1,
+  maxFailures: 1,
+  stay: 25,
+  troubleStay: 45,
+  lull: 15,
+  hobbyGap: 30,
+  hobbyChance: 0.2,
+}
 
 /** Each rule's name as typed, its range, and what it means. */
 const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; help: string }> = {
@@ -44,6 +64,9 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   maxFailures: { name: 'max-failures', min: 0, max: 100, help: 'failed tool calls a good turn may have' },
   stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a good turn; 0 is until the next prompt' },
   troubleStay: { name: 'trouble-stay', min: 0, max: 3600, help: 'seconds he stays when work goes badly; 0 is until the next prompt' },
+  lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
+  hobbyGap: { name: 'hobby-gap', min: 0, max: 1440, help: 'minutes at least between mentions of his hobbies' },
+  hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
 const STORE_KEY = 'rules'
@@ -97,17 +120,20 @@ function describe(r: Rules): string {
       : `After a turn that goes well, Snowbear comes ${num(r.chance * 100)} times in 100. A good turn has at least ${num(r.minTools)} tool call${r.minTools === 1 ? '' : 's'} and at most ${num(r.maxFailures)} failed. He waits ${num(r.gap)} minutes between such visits.`
   const bad = `When work goes badly, Snowbear steps in at strain ${num(r.troubleAt)}. A failed tool call is 1, an errored turn 2, an interrupted turn 1, a fed-up prompt 1.5, and strain halves each turn. He waits ${num(r.troubleGap)} minutes between such visits.`
 
-  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. Snowbear always comes when called with /snowbear.`
+  const lull = r.lull === 0 ? 'not after quiet spells' : `after ${num(r.lull)} quiet minutes`
+  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. He brings them up ${lull}, during small talk, and in ${num(r.hobbyChance * 100)} good-turn visits in 100, at most once every ${num(r.hobbyGap)} minutes.`
+
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies} Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.8.0'
+const VERSION = '0.9.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -125,6 +151,14 @@ const note = (at: number, text: string): void => {
 }
 /** Words in a prompt that suggest the user is fed up. */
 const FED_UP = /\b(still|again|not working|doesn'?t work|didn'?t work|broken|wrong|ugh+|argh+|wtf|why (is|does|did|won'?t|can'?t)|give up|frustrat\w*)\b/i
+/** Words in a prompt that suggest small talk rather than work. */
+const SMALL_TALK =
+  /\b(how are you|how'?s it going|how'?s (your|the) (day|week|weekend)|how was (your|the) (day|week|weekend)|what'?s up|small ?talk|chit ?chat|weekend|hobb(y|ies)|bored|coffee|lunch|tea|day off|vacation|holiday|tired)\b/i
+/** His hobbies are kept here, shared by every session. */
+const HOBBIES_KEY = 'hobbies'
+const loadHobbies = async ($: EngineInterface): Promise<Hobbies> => hobbiesFrom(await $.store.get(HOBBIES_KEY))
+const bothOf = (h: Hobbies): Progress[] => [progressOf(h, 'ship'), progressOf(h, 'tree')]
+const PROUD = ['Snowbear is not bragging.', 'It takes time. Snowbear has time.', 'Patience. Then more patience.']
 /** How long an answer to a question stays. */
 const ANSWER_STAY_MS = 90_000
 
@@ -190,9 +224,14 @@ const pick = (lines: readonly string[]): string =>
 
 let seq = 0
 
-async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS): Promise<void> {
+async function appear(
+  $: EngineInterface,
+  line: string,
+  stayMs: number = STAY_MS,
+  extra: Omit<Visit, 'line' | 'seq'> = {},
+): Promise<void> {
   seq += 1
-  const mine: Visit = { line, seq }
+  const mine: Visit = { ...extra, line, seq }
   await update($, visit, () => mine)
 
   // 0: he stays until the next prompt.
@@ -210,14 +249,72 @@ async function appear($: EngineInterface, line: string, stayMs: number = STAY_MS
  * conversation, asked once the turn's dispatch is over so the turn does not
  * wait for it; `fallback` is his line where the fork has no answer.
  */
-function remark($: EngineInterface, prompt: string, fallback: string, stayMs: number): void {
+function remark(
+  $: EngineInterface,
+  prompt: string,
+  fallback: string,
+  stayMs: number,
+  kind: 'trouble' | 'good',
+  aside?: { line: string; offer: Hobby[] },
+): void {
   void $.clock.after(0, async () => {
     const reply = await $.model.fork({ prompt, effort: 'low' })
     const line = reply.isAnswered ? reply.text.trim().replace(/\s+/g, ' ') : ''
     const isOwn = line !== '' && line.length <= 280
-    await appear($, isOwn ? line : fallback, stayMs)
+    const said = isOwn ? line : fallback
+    await appear($, aside === undefined ? said : `${said} ${aside.line}`, stayMs, { kind, offer: aside?.offer })
     note(await $.clock.now(), `  he appeared, with ${isOwn ? 'a line about the work' : `a stock line (${reply.isAnswered ? 'the reply was empty or too long' : `no reply: ${reply.reason}`})`}`)
   })
+}
+
+/** He shows his hobbies, as they stand now. */
+async function showHobbies($: EngineInterface, only?: Hobby): Promise<string> {
+  const shown = bothOf(await loadHobbies($)).filter(p => only === undefined || p.hobby === only)
+  const line = `${standing(shown)} ${pick(PROUD)}`
+  await appear($, line, ANSWER_STAY_MS, { kind: 'hobby', show: shown })
+
+  return line
+}
+
+/**
+ * A quiet spell after a turn: a sitting on a hobby, and maybe a word about it.
+ * Resolves the time he came, or 0 when he stayed away.
+ */
+async function lull($: EngineInterface, rules: Rules, strain: number, lastHobbyAt: number): Promise<number> {
+  const now = await $.clock.now()
+  let hobbies = await loadHobbies($)
+  let sat: Hobby | undefined
+
+  // Many idle sessions share one bear: one sitting per quiet spell, not one each.
+  if (now - hobbies.lastSittingAt >= rules.lull * 60_000) {
+    const done = sit(hobbies, now)
+    hobbies = done.hobbies
+    sat = done.hobby
+    await $.store.set(HOBBIES_KEY, hobbies)
+  }
+
+  const here = await read($, visit)
+  const blocks = [
+    strain >= rules.troubleAt ? 'the work is in trouble' : '',
+    here?.kind === 'trouble' ? 'his trouble line is still up' : '',
+    lastHobbyAt !== 0 && now - lastHobbyAt < rules.hobbyGap * 60_000 ? `he mentioned a hobby less than ${num(rules.hobbyGap)} min ago` : '',
+  ].filter(b => b !== '')
+  const what = sat === undefined ? 'no sitting (another session had one)' : `a sitting on the ${sat === 'ship' ? 'ship' : 'juniper'}`
+
+  if (blocks.length > 0) {
+    note(now, `quiet for ${num(rules.lull)} min: ${what}; he stays away (${blocks.join('; ')})`)
+
+    return 0
+  }
+
+  const hobby = sat ?? hobbies.next
+  const p = progressOf(hobbies, hobby)
+  const line = sat === undefined ? `It is quiet. ${subject(p)}: ${caption(p)}. Snowbear can show it.` : sittingLine(p)
+  note(now, `quiet for ${num(rules.lull)} min: ${what}; he comes to say so`)
+  // He waits for the person to come back.
+  await appear($, line, 0, { kind: 'hobby', offer: [hobby] })
+
+  return now
 }
 
 export const register: Register = on => {
@@ -228,6 +325,10 @@ export const register: Register = on => {
   // or interrupted turn and a fed-up prompt add more, and it halves every turn.
   let strain = 0
   let lastVisitAt = 0
+  let lastHobbyAt = 0
+  let isSmallTalk = false
+  // Started when a turn ends; the next prompt stops it.
+  let lullTimer: { cancel: () => void } | undefined
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'snowbear',
@@ -292,7 +393,7 @@ export const register: Register = on => {
     const question = e.args.trim()
 
     if (question === '') {
-      await appear($, pick(SUMMONED))
+      await appear($, pick(SUMMONED), STAY_MS, { kind: 'summoned' })
 
       return { text: 'Snowbear has arrived.' }
     }
@@ -315,6 +416,12 @@ export const register: Register = on => {
       await appear($, 'Snowbear wrote his reasons in the transcript.', ANSWER_STAY_MS)
 
       return { text }
+    }
+
+    if ((verb === 'hobby' || verb === 'hobbies' || verb === 'ship' || verb === 'tree') && rest.length === 0) {
+      const line = await showHobbies($, verb === 'ship' || verb === 'tree' ? verb : undefined)
+
+      return { text: line }
     }
 
     if (verb === 'rules' && rest.length === 0) {
@@ -356,7 +463,8 @@ export const register: Register = on => {
     }
 
     await appear($, 'Snowbear is thinking.', ANSWER_STAY_MS)
-    const prompt = `${VOICE}\n\nIf asked when or how often Snowbear appears, these are his real rules, to be put in his voice: ${describe(current)} ${HOW_TO_CHANGE}\n\nThe user asks Snowbear: ${question}`
+    const hobbies = standing(bothOf(await loadHobbies($)))
+    const prompt = `${VOICE}\n\nIf asked when or how often Snowbear appears, these are his real rules, to be put in his voice: ${describe(current)} ${HOW_TO_CHANGE}\n\nOff work, Snowbear builds ships in bottles with long tweezers and keeps a juniper bonsai; both take skill and patience. Where they stand now: ${hobbies} If the user makes small talk or asks about his hobbies or his day, he talks about these, plainly, and may offer /snowbear hobby to see them.\n\nThe user asks Snowbear: ${question}`
     // A fork knows this conversation, so Snowbear can answer about the work; a
     // new session has nothing to fork, and a small model answers alone.
     let reply = await $.model.fork({ prompt, effort: 'low' })
@@ -377,7 +485,7 @@ export const register: Register = on => {
     // Where the host does not offer the registered command, `/snowbear` arrives
     // as a plain prompt: answer it here, with no turn.
     if (e.text.trim().toLowerCase() === '/snowbear') {
-      await appear($, pick(SUMMONED))
+      await appear($, pick(SUMMONED), STAY_MS, { kind: 'summoned' })
 
       return { drop: 'Snowbear has arrived.' }
     }
@@ -387,9 +495,13 @@ export const register: Register = on => {
 
     if (PERSON_PROMPTS.includes(e.origin.kind)) {
       isFedUp = FED_UP.test(e.text)
+      isSmallTalk = SMALL_TALK.test(e.text)
+      lullTimer?.cancel()
+      lullTimer = undefined
       await update($, visit, () => null)
     } else {
       isFedUp = false
+      isSmallTalk = false
     }
 
     return next(e)
@@ -419,6 +531,22 @@ export const register: Register = on => {
     const quietFor = now - lastVisitAt
     const rules = await loadRules($)
 
+    const hobbyQuiet = now - lastHobbyAt >= rules.hobbyGap * 60_000 || lastHobbyAt === 0
+    // When the turn has ended and nobody writes for a while, he works on a hobby, and may say so.
+    lullTimer?.cancel()
+    lullTimer =
+      rules.lull === 0
+        ? undefined
+        : $.clock.after(rules.lull * 60_000, async () => {
+            lullTimer = undefined
+            const cameAt = await lull($, rules, strain, lastHobbyAt)
+
+            if (cameAt !== 0) {
+              lastHobbyAt = cameAt
+              lastVisitAt = cameAt
+            }
+          })
+
     const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
 
     if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
@@ -426,7 +554,14 @@ export const register: Register = on => {
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
-      remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000)
+      remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000, 'trouble')
+    } else if (isSmallTalk && tools === 0 && e.reason === 'answer' && strain < rules.troubleAt && hobbyQuiet) {
+      // Small talk: he joins in with his hobbies, and offers to show them.
+      note(now, `${facts}: small talk, he brings up his hobbies`)
+      lastVisitAt = now
+      lastHobbyAt = now
+      const line = `Off work, Snowbear builds ships in bottles and keeps a juniper. ${standing(bothOf(await loadHobbies($)))} Snowbear can show them.`
+      await appear($, line, rules.stay * 1000, { kind: 'hobby', offer: ['ship', 'tree'] })
     } else {
       const blocks = [
         strain >= rules.troubleAt ? `trouble, but he came less than ${num(rules.troubleGap)} min ago` : '',
@@ -442,9 +577,22 @@ export const register: Register = on => {
       } else if (roll >= rules.chance) {
         note(now, `${facts}: a good turn, but the dice said no (rolled ${num(roll)}, needs under ${num(rules.chance)})`)
       } else {
-        note(now, `${facts}: a good turn, he comes`)
         lastVisitAt = now
-        remark($, GOOD, pick(WELL), rules.stay * 1000)
+        const hobbyRoll = Math.random()
+
+        if (hobbyQuiet && hobbyRoll < rules.hobbyChance) {
+          // Now and then he mentions a hobby on the way out.
+          const p = progressOf(await loadHobbies($), hobbyRoll < rules.hobbyChance / 2 ? 'ship' : 'tree')
+          note(now, `${facts}: a good turn, he comes, and mentions his ${p.hobby === 'ship' ? 'ship' : 'juniper'}`)
+          lastHobbyAt = now
+          remark($, GOOD, pick(WELL), rules.stay * 1000, 'good', {
+            line: `Off the clock: ${subject(p).toLowerCase()}, ${caption(p)}.`,
+            offer: [p.hobby],
+          })
+        } else {
+          note(now, `${facts}: a good turn, he comes`)
+          remark($, GOOD, pick(WELL), rules.stay * 1000, 'good')
+        }
       }
     }
 
@@ -462,22 +610,40 @@ export const register: Register = on => {
     const dismiss = (
       <Button key="dismiss" label="Bye, Snowbear" onPress={() => update($, visit, () => null)} />
     )
+    const offer = here.offer ?? []
+    const show =
+      offer.length === 0 ? null : (
+        <Button
+          key="show"
+          label={offer.length > 1 ? 'Show me' : offer[0] === 'ship' ? 'See the ship' : 'See the juniper'}
+          onPress={() => showHobbies($, offer.length > 1 ? undefined : offer[0])}
+        />
+      )
 
     if (e.surface === 'terminal') {
       return (
         <Box>
           <Text>ʕ •ᴥ•ʔ {here.line} </Text>
+          {show}
           {dismiss}
         </Box>
       )
     }
 
     const { Svg } = $.ui.resolve(e)
+    const pictures = (here.show ?? []).map(p => (
+      <Box key={`${p.hobby}-${p.number}-${p.stage}`} flexDirection="column" alignItems="center">
+        <Svg source={pictureOf(p)} alt={`${subject(p)}: ${caption(p)}`} width={84} height={70} />
+        <Text dimColor>{p.hobby === 'ship' ? `Ship ${p.number}` : 'Juniper'}: {caption(p)}</Text>
+      </Box>
+    ))
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
         <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
+        {pictures}
         <Text>{here.line} </Text>
+        {show}
         {dismiss}
       </Box>
     )

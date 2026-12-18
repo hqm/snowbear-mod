@@ -1,0 +1,211 @@
+/**
+ * Snowbear's two hobbies, off work: ships in bottles and a juniper bonsai.
+ * Each grows by sittings, kept in the mod's store so they carry on across
+ * sessions; every few sittings one of them reaches its next stage.
+ */
+
+export type Hobby = 'ship' | 'tree'
+
+export type Hobbies = {
+  /** Sittings spent on ships, all of them. */
+  ship: number
+  /** Sittings spent on the juniper. */
+  tree: number
+  /** The hobby the next sitting goes to: he takes turns. */
+  next: Hobby
+  /** When the last sitting was, so many idle sessions do not each count one. */
+  lastSittingAt: number
+}
+
+/** Where a hobby stands: its stage (0 to 5) and, for ships, which ship. */
+export type Progress = { hobby: Hobby; stage: number; number: number }
+
+export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0 }
+export const SITTINGS_PER_STAGE = 3
+export const STAGES = 6
+
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
+
+/** What the store held, made whole: an older or broken value starts from nothing. */
+export function hobbiesFrom(kept: unknown): Hobbies {
+  if (kept === null || typeof kept !== 'object') {
+    return NO_HOBBIES
+  }
+
+  const k = kept as Record<string, unknown>
+
+  return {
+    ship: count(k.ship),
+    tree: count(k.tree),
+    next: k.next === 'ship' ? 'ship' : 'tree',
+    lastSittingAt: typeof k.lastSittingAt === 'number' && Number.isFinite(k.lastSittingAt) ? k.lastSittingAt : 0,
+  }
+}
+
+export function progressOf(h: Hobbies, hobby: Hobby): Progress {
+  const steps = Math.floor(h[hobby] / SITTINGS_PER_STAGE)
+
+  // A finished ship goes on the shelf and the next one is started; the juniper keeps growing.
+  return hobby === 'ship'
+    ? { hobby, stage: steps % STAGES, number: Math.floor(steps / STAGES) + 1 }
+    : { hobby, stage: Math.min(STAGES - 1, steps), number: 1 }
+}
+
+/** One sitting on the hobby whose turn it is. */
+export function sit(h: Hobbies, now: number): { hobbies: Hobbies; hobby: Hobby } {
+  const hobby = h.next
+
+  return {
+    hobby,
+    hobbies: { ...h, [hobby]: h[hobby] + 1, next: hobby === 'ship' ? 'tree' : 'ship', lastSittingAt: now },
+  }
+}
+
+const CAPTION: Record<Hobby, readonly string[]> = {
+  ship: ['hull carved', 'deck and cabin on', 'masts hinged to fold', 'rigging threaded', 'in the bottle, masts down', 'masts raised, finished'],
+  tree: ['a cutting in a pot', 'first wire on', 'trunk bent', 'first pads forming', 'full canopy', 'moss laid, a tree now'],
+}
+
+export const caption = (p: Progress): string => CAPTION[p.hobby][p.stage] ?? ''
+
+/** "Ship number 2" or "The juniper". */
+export const subject = (p: Progress): string => (p.hobby === 'ship' ? `Ship number ${p.number}` : 'The juniper')
+
+/** What he did in a quiet sitting, the stage it brought. */
+export function sittingLine(p: Progress): string {
+  if (p.hobby === 'ship') {
+    return [
+      `It was quiet. Snowbear started ship number ${p.number} and carved the hull. Snowbear can show it.`,
+      'While it was quiet, Snowbear glued the cabin onto the deck. Small glue. Steady paw.',
+      'Snowbear hinged the masts so they fold flat. Everything must fit through the neck of the bottle.',
+      'Snowbear threaded the rigging. Forty knots. Snowbear did not count out loud.',
+      'The ship is in the bottle. The masts are still down. Snowbear is waiting for a calm moment.',
+      `Snowbear pulled the thread. The masts went up. Ship number ${p.number} is finished.`,
+    ][p.stage] ?? 'Snowbear worked on the ship.'
+  }
+
+  return [
+    'Snowbear potted a juniper cutting. It does not look like much yet. It will.',
+    'Snowbear put the first copper wire on the juniper. Gently. The tree did not object.',
+    'The juniper trunk has its bend now. Snowbear is pleased. Quietly.',
+    'Snowbear pinched new growth on the juniper. The pads are forming. Patience is working.',
+    'The juniper has a full canopy. Snowbear trimmed three needles. Only three.',
+    'Snowbear trimmed one branch of the juniper. Only one. The tree will say what it needs next.',
+  ][p.stage] ?? 'Snowbear tended the juniper.'
+}
+
+/** Both hobbies as they stand, as one sentence each. */
+export const standing = (ps: readonly Progress[]): string =>
+  ps.map(p => `${subject(p)}: ${caption(p)}.`).join(' ')
+
+const S = 'stroke="#111827" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"'
+const THIN = 'stroke="#111827" stroke-width="1.4" stroke-linecap="round" fill="none"'
+const svg = (body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">${body}</svg>`
+
+/** The ship at a stage: on the workbench (0 to 3), then in its bottle (4, 5). */
+export function shipSvg(stage: number): string {
+  const inBottle = stage >= 4
+  const parts: string[] = []
+
+  if (inBottle) {
+    parts.push(
+      `<rect x="22" y="78" width="12" height="9" rx="2" fill="#d6a96b" ${S}/>`,
+      `<rect x="76" y="78" width="12" height="9" rx="2" fill="#d6a96b" ${S}/>`,
+      `<path d="M 24,22 H 88 Q 98,22 98,32 V 40 H 112 V 60 H 98 V 68 Q 98,78 88,78 H 24 Q 8,78 8,50 Q 8,22 24,22 Z" fill="#e0f2fe" ${S}/>`,
+      '<path d="M 12,64 Q 22,60 32,64 T 52,64 T 72,64 T 94,64 V 68 Q 94,74 88,74 H 24 Q 14,74 12,64 Z" fill="#93c5fd"/>',
+    )
+  } else {
+    parts.push(
+      `<path d="M 4,88 H 116" ${S} fill="none"/>`,
+      `<rect x="44" y="68" width="6" height="20" fill="#d6a96b" ${S}/>`,
+      `<rect x="64" y="68" width="6" height="20" fill="#d6a96b" ${S}/>`,
+    )
+  }
+
+  parts.push(`<path d="M 28,58 H 84 L 77,68 H 35 Z" fill="#b45309" ${S}/>`)
+
+  if (stage >= 1) {
+    parts.push(`<rect x="50" y="51" width="14" height="7" fill="#fde68a" ${S}/>`)
+  }
+
+  if (stage >= 2 && stage <= 4) {
+    parts.push('<path d="M 42,57 L 80,50 M 58,57 L 94,52" stroke="#7c2d12" stroke-width="3" stroke-linecap="round"/>')
+  }
+
+  if (stage === 3 || stage === 4) {
+    parts.push(`<path d="M 30,58 L 80,50 L 84,58 M 46,57 L 94,52" ${THIN}/>`)
+  }
+
+  if (stage === 4) {
+    // The thread that raises the masts, out through the neck.
+    parts.push(`<path d="M 94,52 Q 104,48 118,50" ${THIN}/>`)
+  }
+
+  if (stage === 5) {
+    parts.push(
+      '<path d="M 46,58 V 26 M 64,58 V 30" stroke="#7c2d12" stroke-width="3" stroke-linecap="round"/>',
+      `<path d="M 30,58 L 46,26 L 64,30 L 82,58" ${THIN}/>`,
+      `<path d="M 39,33 Q 46,37 53,33 V 50 Q 46,54 39,50 Z" fill="#fff" ${S}/>`,
+      `<path d="M 57,37 Q 64,41 71,37 V 52 Q 64,56 57,52 Z" fill="#fff" ${S}/>`,
+      '<path d="M 46,26 L 55,28.5 L 46,31 Z" fill="#ef4444"/>',
+      `<rect x="111" y="42" width="8" height="16" rx="2" fill="#d6a96b" ${S}/>`,
+    )
+  }
+
+  if (inBottle) {
+    parts.push('<path d="M 24,29 Q 44,26 66,28" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.9"/>')
+  }
+
+  return svg(parts.join(''))
+}
+
+/** The juniper at a stage, from a cutting (0) to a tree with moss (5). */
+export function treeSvg(stage: number): string {
+  const parts: string[] = []
+  const trunk = (d: string, w: number): string =>
+    `<path d="${d}" stroke="#111827" stroke-width="${w + 3}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="#92400e" stroke-width="${w}" stroke-linecap="round" fill="none"/>`
+  const pad = (cx: number, cy: number, rx: number, ry: number): string =>
+    `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#4ade80" stroke="#111827" stroke-width="2.5"/>`
+  const bent = 'M 62,72 C 46,64 74,54 56,42'
+
+  if (stage === 0) {
+    parts.push(trunk('M 60,72 V 58', 2), pad(56, 56, 4, 2.5), pad(64, 54, 4, 2.5))
+  } else if (stage === 1) {
+    parts.push(
+      trunk('M 60,72 C 56,66 64,62 60,52', 2.5),
+      '<path d="M 57,69 L 63,66 M 57,64 L 63,61 M 58,59 L 63,56" stroke="#d97706" stroke-width="1.8" stroke-linecap="round"/>',
+      pad(56, 51, 5, 3),
+      pad(65, 49, 5, 3),
+    )
+  } else if (stage === 2) {
+    parts.push(trunk(bent, 4), pad(52, 42, 6, 3.5), pad(62, 40, 6, 3.5))
+  } else {
+    const big = stage >= 4
+    parts.push(
+      trunk(bent, 4.5),
+      trunk('M 57,59 L 40,54', 2.5),
+      trunk('M 62,51 L 80,45', 2.5),
+      pad(38, 52, big ? 16 : 10, big ? 8 : 5),
+      pad(83, 43, big ? 16 : 10, big ? 8 : 5),
+      pad(56, 34, big ? 18 : 9, big ? 10 : 5),
+    )
+  }
+
+  if (stage === 5) {
+    parts.push(
+      `<path d="M 34,72 q 4,-5 8,0 q 4,-5 8,0 q 4,-5 8,0 M 66,72 q 4,-5 8,0" fill="#65a30d" ${S}/>`,
+      `<ellipse cx="82" cy="70" rx="5" ry="3.5" fill="#94a3b8" ${S}/>`,
+    )
+  }
+
+  parts.push(
+    `<rect x="28" y="71" width="64" height="8" rx="2" fill="#c2410c" ${S}/>`,
+    `<path d="M 32,79 H 88 L 82,92 H 38 Z" fill="#ea580c" ${S}/>`,
+    `<path d="M 40,92 v 3 M 80,92 v 3" ${S}/>`,
+  )
+
+  return svg(parts.join(''))
+}
+
+export const pictureOf = (p: Progress): string => (p.hobby === 'ship' ? shipSvg(p.stage) : treeSvg(p.stage))
