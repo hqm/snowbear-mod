@@ -8,7 +8,7 @@ export type Visit = {
   /** Hobbies he is showing, with the stage each stood at. */
   show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
   /** A small drawing he brings: a mug of cocoa, or his tally card. */
-  picture?: 'cocoa' | { tally: number }
+  picture?: 'cocoa' | { tally: number } | { gifts: { number: number; name: string; at: number }[] }
 }
 
 declare module 'claude-code' {

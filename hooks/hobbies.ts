@@ -17,12 +17,16 @@ export type Hobbies = {
   lastSittingAt: number
   /** When he last brought them up unprompted, in any session: they share the gap. */
   lastMentionAt: number
+  /** The finished ships he gave the person, each named for what they got through. */
+  shelf: Gift[]
 }
+
+export type Gift = { number: number; name: string; at: number }
 
 /** Where a hobby stands: its stage (0 to 5) and, for ships, which ship. */
 export type Progress = { hobby: Hobby; stage: number; number: number }
 
-export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0, lastMentionAt: 0 }
+export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0, lastMentionAt: 0, shelf: [] }
 export const SITTINGS_PER_STAGE = 3
 export const STAGES = 6
 
@@ -43,8 +47,44 @@ export function hobbiesFrom(kept: unknown): Hobbies {
     next: k.next === 'ship' ? 'ship' : 'tree',
     lastSittingAt: time(k.lastSittingAt),
     lastMentionAt: time(k.lastMentionAt),
+    shelf: Array.isArray(k.shelf)
+      ? k.shelf.flatMap((g: unknown) => {
+          const gift = g !== null && typeof g === 'object' ? (g as Record<string, unknown>) : {}
+
+          return typeof gift.name === 'string' ? [{ number: count(gift.number), name: gift.name, at: time(gift.at) }] : []
+        })
+      : [],
   }
 }
+
+/** Ships finished so far: one whose masts are raised counts. */
+export const finishedShips = (h: Hobbies): number => Math.floor((Math.floor(h.ship / SITTINGS_PER_STAGE) + 1) / STAGES)
+
+/** The oldest finished ship not yet given, if any: he keeps it for the right day. */
+export function shipToGive(h: Hobbies): number | undefined {
+  const given = new Set(h.shelf.map(g => g.number))
+
+  for (let n = 1; n <= finishedShips(h); n += 1) {
+    if (!given.has(n)) {
+      return n
+    }
+  }
+
+  return undefined
+}
+
+const SHIP_NAMES = ['The Steady Paw', 'The Second Try', 'The Green Build', 'The Long Night', 'The Small Fix', 'The Quiet Win']
+
+/** A ship's name from the model's reply, or one of his own where the reply will not do. */
+export function shipName(reply: string, fallback: (names: readonly string[]) => string): string {
+  const name = reply.trim().replace(/^["'“”]+|["'“”.!]+$/g, '').replace(/\s+/g, ' ')
+  const isName = name !== '' && name.length <= 32 && name.split(' ').length <= 5 && !/[\n.:;!?]/.test(name)
+
+  return isName ? name : fallback(SHIP_NAMES)
+}
+
+export const giftLine = (number: number, name: string): string =>
+  `Snowbear finished ship number ${number}. It is yours. He named it ${name}, for what you just got through.`
 
 export function progressOf(h: Hobbies, hobby: Hobby): Progress {
   const steps = Math.floor(h[hobby] / SITTINGS_PER_STAGE)
@@ -84,7 +124,7 @@ export function sittingLine(p: Progress): string {
       'Snowbear hinged the masts so they fold flat. Everything must fit through the neck of the bottle.',
       'Snowbear threaded the rigging. Forty knots. Snowbear did not count out loud.',
       'The ship is in the bottle. The masts are still down. Snowbear is waiting for a calm moment.',
-      `Snowbear pulled the thread. The masts went up. Ship number ${p.number} is finished.`,
+      `Snowbear pulled the thread. The masts went up. Ship number ${p.number} is finished. Snowbear is keeping it for the right day.`,
     ][p.stage] ?? 'Snowbear worked on the ship.'
   }
 
@@ -219,3 +259,15 @@ export function treeSvg(stage: number): string {
 }
 
 export const pictureOf = (p: Progress): string => (p.hobby === 'ship' ? shipSvg(p.stage) : treeSvg(p.stage))
+
+const escapeXml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** A finished ship in its bottle, with a name plate on the stand. */
+export function giftSvg(gift: Gift): string {
+  // A long name is squeezed to the plate rather than run off it.
+  const fit = gift.name.length > 15 ? ' textLength="74" lengthAdjust="spacingAndGlyphs"' : ''
+  const plate = `<rect x="18" y="86" width="84" height="12" rx="2" fill="#fde68a" stroke="#111827" stroke-width="2"/><text x="60" y="95" text-anchor="middle"${fit} font-family="system-ui, sans-serif" font-size="7.5" font-weight="700" fill="#111827">${escapeXml(gift.name)}</text>`
+
+  return shipSvg(5).replace('</svg>', `${plate}</svg>`)
+}

@@ -22,6 +22,7 @@ Unprompted, he brings them up only in a lull, and at most once every 5 hours acr
 ## Small kindnesses
 
 - **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
+- **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship takes 18 sittings, so this is rare.
 - **He keeps count.** Quietly, he counts good turns, and turnarounds: good turns that came right after the work had gone badly. He says so only at milestones (25, 100, 250, 500, 1000, 2500 and 5000 good turns, then every 5000; 5, 25, 50, 100, 250 and 500 turnarounds, then every 500), with his tally card. `/snowbear count` shows the count any time.
 
 ## His rules, and changing them

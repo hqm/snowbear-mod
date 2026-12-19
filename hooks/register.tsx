@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Visit } from '../types'
 import type { Hobbies, Hobby, Progress } from './hobbies'
+import { giftLine, giftSvg, shipName, shipToGive } from './hobbies'
 import {
   COCOA,
   cocoaLine,
@@ -142,7 +143,8 @@ function describe(r: Rules): string {
   const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes across all sessions. He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
-  const counts = ' He counts what gets done, and says so only at milestones.'
+  const counts =
+    ' He counts what gets done, and says so only at milestones. When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
   return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${counts} Snowbear always comes when called with /snowbear.`
 }
@@ -150,11 +152,11 @@ function describe(r: Rules): string {
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear count shows his tally.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear count shows his tally. /snowbear shelf shows the ships he gave you.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.10.0'
+const VERSION = '0.11.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -295,6 +297,20 @@ function remark(
   })
 }
 
+const NAME_SHIP = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who builds ships in bottles, is giving the user a finished ship, to mark what they just got through in this conversation after a rough stretch. Name the ship after the thing that was hard and now works, plainly, like The Flaky Test or The Missing Semicolon. Two to four words, starting with The. Reply with the name alone.`
+
+/** He gives the person a finished ship, named by the model for what they got through. */
+function giveShip($: EngineInterface, number: number): void {
+  void $.clock.after(0, async () => {
+    const reply = await $.model.fork({ prompt: NAME_SHIP, effort: 'low' })
+    const name = shipName(reply.isAnswered ? reply.text : '', pick)
+    const hobbies = await loadHobbies($)
+    const gift = { number, name, at: await $.clock.now() }
+    await $.store.set(HOBBIES_KEY, { ...hobbies, shelf: [...hobbies.shelf, gift] })
+    await appear($, giftLine(number, name), 0, { kind: 'moment', picture: { gifts: [gift] } })
+  })
+}
+
 /** He shows his hobbies, as they stand now. */
 async function showHobbies($: EngineInterface, only?: Hobby): Promise<string> {
   const shown = bothOf(await loadHobbies($)).filter(p => only === undefined || p.hobby === only)
@@ -362,13 +378,15 @@ export const register: Register = on => {
   let lastVisitAt = 0
   let lastHobbyAt = 0
   let isSmallTalk = false
+  // Whether the work has been in trouble since the last good turn: getting through that earns a ship.
+  let wasInTrouble = false
   // Started when a turn ends; the next prompt stops it.
   let lullTimer: { cancel: () => void } | undefined
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question | hobby | count | rules | why | set <name> <value> | more | less | reset]',
+      argumentHint: '[question | hobby | count | shelf | rules | why | set <name> <value> | more | less | reset]',
     })
     await $.tool.register({
       name: 'rules',
@@ -455,6 +473,21 @@ export const register: Register = on => {
 
     if ((verb === 'hobby' || verb === 'hobbies' || verb === 'ship' || verb === 'tree') && rest.length === 0) {
       const line = await showHobbies($, verb === 'ship' || verb === 'tree' ? verb : undefined)
+
+      return { text: line }
+    }
+
+    if (verb === 'shelf' && rest.length === 0) {
+      const hobbies = await loadHobbies($)
+      const shelf = hobbies.shelf
+      const kept = shipToGive(hobbies)
+      const line =
+        shelf.length === 0
+          ? kept === undefined
+            ? 'The shelf is empty. Snowbear has not finished a ship for you yet. He is working on it.'
+            : `The shelf is empty. Snowbear is keeping ship number ${kept} for the right day.`
+          : `${shelf.length === 1 ? 'One ship' : `${shelf.length} ships`} on your shelf: ${shelf.map(g => g.name).join(', ')}. Snowbear dusts ${shelf.length === 1 ? 'it' : 'them'}.`
+      await appear($, line, ANSWER_STAY_MS, shelf.length === 0 ? { kind: 'moment' } : { kind: 'moment', picture: { gifts: shelf.slice(-3) } })
 
       return { text: line }
     }
@@ -604,6 +637,11 @@ export const register: Register = on => {
       await $.store.set(TALLY_KEY, tally)
     }
 
+    // Through a rough stretch, and out the other side: a finished ship, if he has one.
+    const hadTrouble = wasInTrouble
+    wasInTrouble = strain >= rules.troubleAt || (wasInTrouble && !isGoodTurn)
+    const gift = isGoodTurn && hadTrouble && strain < rules.troubleAt ? shipToGive(await loadHobbies($)) : undefined
+
     // Small talk is the person's choice: he joins in at most every half hour.
     const smallTalkQuiet = lastHobbyAt === 0 || now - lastHobbyAt >= SMALL_TALK_GAP_MS
     // When the turn has ended and nobody writes for a while, he works on a hobby, and may say so.
@@ -623,6 +661,8 @@ export const register: Register = on => {
     const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
 
     if (isCocoa) {
+      // A ship he would have given waits for the next good turn.
+      wasInTrouble = wasInTrouble || gift !== undefined
       note(now, `${facts}: it is late, he brings cocoa`)
       lastVisitAt = now
       await appear($, cocoaLine(strain >= rules.troubleAt / 2, pick), 0, { kind: 'moment', picture: 'cocoa' })
@@ -632,6 +672,10 @@ export const register: Register = on => {
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
       remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000, 'trouble')
+    } else if (gift !== undefined) {
+      note(now, `${facts}: through a rough stretch, he gives ship number ${gift}`)
+      lastVisitAt = now
+      giveShip($, gift)
     } else if (milestone !== undefined) {
       note(now, `${facts}: a milestone (${tally.good} good turns, ${tally.recoveries} turnarounds), he says so`)
       lastVisitAt = now
@@ -724,8 +768,12 @@ export const register: Register = on => {
     const picture =
       here.picture === undefined ? null : here.picture === 'cocoa' ? (
         <Svg key="cocoa" source={COCOA} alt="A mug of cocoa with marshmallows" width={72} height={60} />
-      ) : (
+      ) : 'tally' in here.picture ? (
         <Svg key="tally" source={tallySvg(here.picture.tally)} alt={`A tally card: ${here.picture.tally}`} width={72} height={60} />
+      ) : (
+        here.picture.gifts.map(g => (
+          <Svg key={`gift-${g.number}`} source={giftSvg(g)} alt={`Ship number ${g.number} in a bottle: ${g.name}`} width={84} height={70} />
+        ))
       )
 
     return (
