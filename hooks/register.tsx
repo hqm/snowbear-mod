@@ -12,7 +12,12 @@ import {
   cookiesSvg,
   dayOf,
   isFestive,
+  isNewYearsEve,
+  newYearLine,
+  newYearOf,
+  newYearSvg,
   withHat,
+  withPartyHat,
   goodMilestoneLine,
   isGoodMilestone,
   isLate,
@@ -59,7 +64,7 @@ type Rules = {
   hobbyChance: number
   /** Hour (local) from which he brings cocoa, once a night, when the person works late; 24 is never. */
   late: number
-  /** 1: a Santa hat and a daily tray of cookies from December 22 to 26; 0: none. */
+  /** 1: a Santa hat and cookies December 22 to 26, a party hat and confetti on New Year's Eve; 0: none. */
   festive: number
 }
 
@@ -93,7 +98,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
   hobbyGap: { name: 'hobby-gap', min: 0, max: 20160, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
-  festive: { name: 'festive', min: 0, max: 1, help: '1 for a Santa hat and a daily tray of cookies from December 22 to 26; 0 for none' },
+  festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none" },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
@@ -153,7 +158,10 @@ function describe(r: Rules): string {
   const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes (${num(r.hobbyGap / 1440)} days) across all sessions. He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
-  const festive = r.festive >= 1 ? ' From December 22 to 26 he wears a Santa hat and brings cookies once a day.' : ''
+  const festive =
+    r.festive >= 1
+      ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti."
+      : ''
   const counts =
     ' He counts what gets done, and says so only at milestones. When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
@@ -167,7 +175,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.12.0'
+const VERSION = '0.13.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -639,18 +647,24 @@ export const register: Register = on => {
           : undefined
     // Around Christmas, once a day across sessions, a tray of cookies.
     const isCookies = rules.festive >= 1 && isFestive(now) && tally.cookieDay !== dayOf(now)
-    // Late at night, once a night across sessions, he brings cocoa; cookies first, cocoa next turn.
-    const isCocoa = !isCookies && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+    // On New Year's Eve, once, confetti and a banner for the year to come.
+    const isNewYear = rules.festive >= 1 && isNewYearsEve(now) && tally.newYear !== newYearOf(now)
+    // Late at night, once a night across sessions, he brings cocoa; a celebration first, cocoa next turn.
+    const isCocoa = !isCookies && !isNewYear && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
 
     if (isCookies) {
       tally.cookieDay = dayOf(now)
+    }
+
+    if (isNewYear) {
+      tally.newYear = newYearOf(now)
     }
 
     if (isCocoa) {
       tally.cocoaNight = nightOf(now)
     }
 
-    if (isGoodTurn || isCocoa || isCookies) {
+    if (isGoodTurn || isCocoa || isCookies || isNewYear) {
       await $.store.set(TALLY_KEY, tally)
     }
 
@@ -683,6 +697,11 @@ export const register: Register = on => {
       note(now, `${facts}: it is nearly Christmas, he brings cookies`)
       lastVisitAt = now
       await appear($, cookieLine(now, pick), 0, { kind: 'moment', picture: 'cookies', treat: true })
+    } else if (isNewYear) {
+      wasInTrouble = wasInTrouble || gift !== undefined
+      note(now, `${facts}: it is New Year's Eve, he brings confetti`)
+      lastVisitAt = now
+      await appear($, newYearLine(now, pick), 0, { kind: 'moment', picture: { newYear: newYearOf(now) } })
     } else if (isCocoa) {
       // A ship he would have given waits for the next good turn.
       wasInTrouble = wasInTrouble || gift !== undefined
@@ -787,7 +806,9 @@ export const register: Register = on => {
     }
 
     const { Svg } = $.ui.resolve(e)
-    const isHatDay = isFestive(await $.clock.now()) && (await loadRules($)).festive >= 1
+    const drawnAt = await $.clock.now()
+    const isFestiveOn = (await loadRules($)).festive >= 1
+    const hat = !isFestiveOn ? undefined : isFestive(drawnAt) ? 'santa' : isNewYearsEve(drawnAt) ? 'party' : undefined
     const pictures = (here.show ?? []).map(p => (
       <Box key={`${p.hobby}-${p.number}-${p.stage}`} flexDirection="column" alignItems="center">
         <Svg source={pictureOf(p)} alt={`${subject(p)}: ${caption(p)}`} width={84} height={70} />
@@ -806,6 +827,8 @@ export const register: Register = on => {
           width={84}
           height={70}
         />
+      ) : 'newYear' in here.picture ? (
+        <Svg key="new-year" source={newYearSvg(here.picture.newYear)} alt={`A banner: Happy ${here.picture.newYear}`} width={84} height={70} />
       ) : 'tally' in here.picture ? (
         <Svg key="tally" source={tallySvg(here.picture.tally)} alt={`A tally card: ${here.picture.tally}`} width={72} height={60} />
       ) : (
@@ -816,8 +839,10 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
-        {isHatDay ? (
+        {hat === 'santa' ? (
           <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat" width={56} height={63} />
+        ) : hat === 'party' ? (
+          <Svg key={`bear-${here.seq}`} source={withPartyHat(BEAR)} alt="Snowbear, a polar bear, in a party hat, with confetti" width={56} height={67} />
         ) : (
           <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
         )}

@@ -1,10 +1,10 @@
 // @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { isFestive } from '../hooks/moments'
+import { isFestive, isNewYearsEve, newYearOf } from '../hooks/moments'
 
 const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as const
-const at = (month: number, day: number, hour = 14) => new Date(2026, month - 1, day, hour).getTime()
+const at = (month: number, day: number, hour = 14, year = 2026) => new Date(year, month - 1, day, hour).getTime()
 
 function engine(on, kept: Record<string, unknown>) {
   on('store.get', (_, e) => ({ value: kept[e.key] }))
@@ -94,4 +94,46 @@ test('festive 0 turns the hat and the cookies off', async ($, on) => {
   const plain = await $.ui.mount(ABOVE)
   expect((await plain.findAll({ type: 'Svg' }))[0].props.alt).toBe('Snowbear, a polar bear')
   await plain.unmount()
+})
+
+test("New Year's Eve is December 31 and the small hours after", () => {
+  expect(isNewYearsEve(at(12, 30, 23))).toBe(false)
+  expect(isNewYearsEve(at(12, 31, 9))).toBe(true)
+  expect(isNewYearsEve(at(1, 1, 2, 2027))).toBe(true)
+  expect(isNewYearsEve(at(1, 1, 6, 2027))).toBe(false)
+  expect(newYearOf(at(12, 31, 9))).toBe(2027)
+  expect(newYearOf(at(1, 1, 2, 2027))).toBe(2027)
+})
+
+test("on New Year's Eve he wears a party hat and brings confetti, once", async ($, on) => {
+  const clock = mock.clock(on, { now: at(12, 31, 20) })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0, late: 24 } }
+  engine(on, kept)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const eve = await turn($, 1)
+  expect(eve.line).toMatch(/2026|2027/)
+  expect(eve.alts).toEqual(['Snowbear, a polar bear, in a party hat, with confetti', 'A banner: Happy 2027'])
+  await eve.ui.unmount()
+
+  // Past midnight it is the same celebration: no second banner, but the hat stays on.
+  await clock.advance(5 * 3_600_000)
+  const late = await turn($, 2)
+  expect(late.line).toBeUndefined()
+  await late.ui.unmount()
+  await $.command.run({ command: 'snowbear', args: '' })
+  const summoned = await $.ui.mount(ABOVE)
+  expect((await summoned.findAll({ type: 'Svg' }))[0].props.alt).toBe('Snowbear, a polar bear, in a party hat, with confetti')
+  await summoned.unmount()
+})
+
+test('a celebration that starts after midnight says the new year has come', async ($, on) => {
+  mock.clock(on, { now: at(1, 1, 1, 2027) })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0, late: 24 } }
+  engine(on, kept)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const newYear = await turn($, 1)
+  expect(newYear.line).toMatch(/^It is 2027\. Snowbear stayed up\. Happy new year\./)
+  await newYear.ui.unmount()
 })

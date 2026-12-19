@@ -13,9 +13,11 @@ export type Tally = {
   cocoaNight: string
   /** The day he last brought cookies (see `dayOf`), so it is once a day. */
   cookieDay: string
+  /** The last new year he celebrated (see `newYearOf`), so it is once a year. */
+  newYear: number
 }
 
-export const NO_TALLY: Tally = { good: 0, recoveries: 0, cocoaNight: '', cookieDay: '' }
+export const NO_TALLY: Tally = { good: 0, recoveries: 0, cocoaNight: '', cookieDay: '', newYear: 0 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -28,7 +30,7 @@ export function tallyFrom(kept: unknown): Tally {
 
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-  return { good: count(k.good), recoveries: count(k.recoveries), cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay) }
+  return { good: count(k.good), recoveries: count(k.recoveries), cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear) }
 }
 
 /** The night a moment belongs to: 11pm and 2am of one night are the same night. */
@@ -188,3 +190,101 @@ export const SANTA_HAT = `<g>
 /** The bear wearing the hat: the hat drawn last, the frame raised to fit it. */
 export const withHat = (bear: string): string =>
   bear.replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 30 240 270" width="240" height="270"').replace(/<\/svg>\s*$/, `${SANTA_HAT}</svg>`)
+
+/** New Year's Eve, by local time: all of December 31, and the small hours after midnight. */
+export const isNewYearsEve = (now: number): boolean => {
+  const d = new Date(now)
+
+  return (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() < 5)
+}
+
+/** The year being welcomed: next year before midnight, this year after it. */
+export const newYearOf = (now: number): number => {
+  const d = new Date(now)
+
+  return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear()
+}
+
+export function newYearLine(now: number, pick: (lines: readonly string[]) => string): string {
+  const year = newYearOf(now)
+
+  if (new Date(now).getMonth() === 0) {
+    return `It is ${year}. Snowbear stayed up. Happy new year. The confetti was his idea.`
+  }
+
+  return pick([
+    `It is the last day of ${year - 1}. Snowbear brought confetti. He will throw it at midnight. Or now. Now is fine.`,
+    `New Year's Eve. Snowbear put on the hat. ${year - 1} had good work in it. ${year} will too.`,
+    `Snowbear hung a banner for ${year}. He measured it twice. It is straight.`,
+  ])
+}
+
+const CONFETTI_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899']
+
+/** Pieces of confetti, falling gently, placed by a fixed pattern so every drawing is the same. */
+function confetti(
+  x0: number,
+  y0: number,
+  width: number,
+  height: number,
+  n: number,
+  scale: number,
+  isClear: (x: number, y: number) => boolean = () => true,
+): string {
+  return Array.from({ length: n }, (_, i) => {
+    const x = x0 + ((i * 37) % 100) / 100 * width
+    const y = y0 + ((i * 53) % 100) / 100 * height
+
+    if (!isClear(x, y)) {
+      return ''
+    }
+
+    const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+    const turn = (i * 47) % 180
+    const piece =
+      i % 3 === 0
+        ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.2 * scale).toFixed(1)}" fill="${color}"/>`
+        : `<rect x="${(x - 1.5 * scale).toFixed(1)}" y="${(y - 3 * scale).toFixed(1)}" width="${(3 * scale).toFixed(1)}" height="${(6 * scale).toFixed(1)}" rx="1" fill="${color}" transform="rotate(${turn} ${x.toFixed(1)} ${y.toFixed(1)})"/>`
+
+    return `<g class="fall" style="animation-delay:${((i % 5) * 0.6).toFixed(1)}s">${piece}</g>`
+  }).join('')
+}
+
+const FALL = '<style>.fall{animation:fall 3s ease-in-out infinite}@keyframes fall{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}@media (prefers-reduced-motion:reduce){.fall{animation:none}}</style>'
+
+/** A party hat, striped, with a pom-pom, drawn over the bear in its own coordinates. */
+export const PARTY_HAT = `<g>
+<path d="M 254,116 L 300,34 L 346,116 Z" fill="#3b82f6" stroke="#111827" stroke-width="5.5" stroke-linejoin="round"/>
+<path d="M 289,54 L 311,54 M 278,74 L 322,74 M 267,94 L 333,94" stroke="#fde047" stroke-width="7"/>
+<path d="M 254,116 L 300,34 L 346,116" fill="none" stroke="#111827" stroke-width="5.5" stroke-linejoin="round"/>
+<circle cx="300" cy="32" r="12" fill="#f472b6" stroke="#111827" stroke-width="5"/>
+</g>`
+
+/** The bear in a party hat, with confetti around him. */
+export const withPartyHat = (bear: string): string =>
+  bear
+    .replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 14 240 286" width="240" height="286"')
+    // None on his face or his hat.
+    .replace(
+      /<\/svg>\s*$/,
+      `${FALL}${PARTY_HAT}${confetti(186, 24, 228, 266, 26, 2.2, (x, y) => !(x > 240 && x < 360 && y < 200))}</svg>`,
+    )
+
+/** A banner for the new year, with bunting, streamers and confetti. */
+export function newYearSvg(year: number): string {
+  const flags = Array.from({ length: 7 }, (_, i) => {
+    const x = 8 + i * 15
+
+    return `<path d="M ${x},10 L ${x + 15},10 L ${x + 7.5},24 Z" fill="${CONFETTI_COLORS[i % CONFETTI_COLORS.length]}" stroke="#111827" stroke-width="1.5" stroke-linejoin="round"/>`
+  }).join('')
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">${FALL}
+<path d="M 4,10 Q 60,16 116,10" fill="none" stroke="#111827" stroke-width="2"/>${flags}
+<rect x="14" y="36" width="92" height="38" rx="6" fill="#1e293b" stroke="#111827" stroke-width="3"/>
+<text x="60" y="51" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#fde047">HAPPY</text>
+<text x="60" y="68" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#fff">${year}</text>
+<path d="M 10,40 q 6,8 0,16 q -6,8 0,16 q 6,8 0,14" fill="none" stroke="#ec4899" stroke-width="3" stroke-linecap="round"/>
+<path d="M 110,40 q -6,8 0,16 q 6,8 0,16 q -6,8 0,14" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+${confetti(10, 76, 100, 20, 14, 1)}
+</svg>`
+}

@@ -10,7 +10,7 @@ export type Visit = {
   /** He offers the tray of cookies, as a button. */
   treat?: boolean
   /** A small drawing he brings: a mug of cocoa, or his tally card. */
-  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { tally: number } | { gifts: { number: number; name: string; at: number }[] }
+  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { tally: number } | { newYear: number } | { gifts: { number: number; name: string; at: number }[] }
 }
 
 declare module 'claude-code' {
