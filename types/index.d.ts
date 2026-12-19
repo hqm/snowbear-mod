@@ -7,8 +7,10 @@ export type Visit = {
   offer?: ('ship' | 'tree')[]
   /** Hobbies he is showing, with the stage each stood at. */
   show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
+  /** He offers the tray of cookies, as a button. */
+  treat?: boolean
   /** A small drawing he brings: a mug of cocoa, or his tally card. */
-  picture?: 'cocoa' | { tally: number } | { gifts: { number: number; name: string; at: number }[] }
+  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { tally: number } | { gifts: { number: number; name: string; at: number }[] }
 }
 
 declare module 'claude-code' {

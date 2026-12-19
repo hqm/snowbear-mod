@@ -6,7 +6,13 @@ import type { Hobbies, Hobby, Progress } from './hobbies'
 import { giftLine, giftSvg, shipName, shipToGive } from './hobbies'
 import {
   COCOA,
+  TAKEN,
   cocoaLine,
+  cookieLine,
+  cookiesSvg,
+  dayOf,
+  isFestive,
+  withHat,
   goodMilestoneLine,
   isGoodMilestone,
   isLate,
@@ -53,6 +59,8 @@ type Rules = {
   hobbyChance: number
   /** Hour (local) from which he brings cocoa, once a night, when the person works late; 24 is never. */
   late: number
+  /** 1: a Santa hat and a daily tray of cookies from December 22 to 26; 0: none. */
+  festive: number
 }
 
 const DEFAULTS: Rules = {
@@ -69,6 +77,7 @@ const DEFAULTS: Rules = {
   hobbyGap: 2880,
   hobbyChance: 0,
   late: 23,
+  festive: 1,
 }
 
 /** Each rule's name as typed, its range, and what it means. */
@@ -84,6 +93,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
   hobbyGap: { name: 'hobby-gap', min: 0, max: 20160, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
+  festive: { name: 'festive', min: 0, max: 1, help: '1 for a Santa hat and a daily tray of cookies from December 22 to 26; 0 for none' },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
@@ -143,10 +153,11 @@ function describe(r: Rules): string {
   const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes (${num(r.hobbyGap / 1440)} days) across all sessions. He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
+  const festive = r.festive >= 1 ? ' From December 22 to 26 he wears a Santa hat and brings cookies once a day.' : ''
   const counts =
     ' He counts what gets done, and says so only at milestones. When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
-  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${counts} Snowbear always comes when called with /snowbear.`
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${festive}${counts} Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
@@ -156,7 +167,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.11.1'
+const VERSION = '0.12.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -626,14 +637,20 @@ export const register: Register = on => {
         : isGoodTurn && isGoodMilestone(tally.good)
           ? goodMilestoneLine(tally.good, pick)
           : undefined
-    // Late at night, once a night across sessions, he brings cocoa.
-    const isCocoa = isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+    // Around Christmas, once a day across sessions, a tray of cookies.
+    const isCookies = rules.festive >= 1 && isFestive(now) && tally.cookieDay !== dayOf(now)
+    // Late at night, once a night across sessions, he brings cocoa; cookies first, cocoa next turn.
+    const isCocoa = !isCookies && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+
+    if (isCookies) {
+      tally.cookieDay = dayOf(now)
+    }
 
     if (isCocoa) {
       tally.cocoaNight = nightOf(now)
     }
 
-    if (isGoodTurn || isCocoa) {
+    if (isGoodTurn || isCocoa || isCookies) {
       await $.store.set(TALLY_KEY, tally)
     }
 
@@ -660,7 +677,13 @@ export const register: Register = on => {
 
     const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
 
-    if (isCocoa) {
+    if (isCookies) {
+      // A ship he would have given waits for the next good turn.
+      wasInTrouble = wasInTrouble || gift !== undefined
+      note(now, `${facts}: it is nearly Christmas, he brings cookies`)
+      lastVisitAt = now
+      await appear($, cookieLine(now, pick), 0, { kind: 'moment', picture: 'cookies', treat: true })
+    } else if (isCocoa) {
       // A ship he would have given waits for the next good turn.
       wasInTrouble = wasInTrouble || gift !== undefined
       note(now, `${facts}: it is late, he brings cocoa`)
@@ -747,10 +770,16 @@ export const register: Register = on => {
         />
       )
 
+    const treat =
+      here.treat === true ? (
+        <Button key="cookie" label="Take one" onPress={() => appear($, pick(TAKEN), ANSWER_STAY_MS, { kind: 'moment', picture: 'cookie-taken' })} />
+      ) : null
+
     if (e.surface === 'terminal') {
       return (
         <Box>
           <Text>ʕ •ᴥ•ʔ {here.line} </Text>
+          {treat}
           {show}
           {dismiss}
         </Box>
@@ -758,6 +787,7 @@ export const register: Register = on => {
     }
 
     const { Svg } = $.ui.resolve(e)
+    const isHatDay = isFestive(await $.clock.now()) && (await loadRules($)).festive >= 1
     const pictures = (here.show ?? []).map(p => (
       <Box key={`${p.hobby}-${p.number}-${p.stage}`} flexDirection="column" alignItems="center">
         <Svg source={pictureOf(p)} alt={`${subject(p)}: ${caption(p)}`} width={84} height={70} />
@@ -768,6 +798,14 @@ export const register: Register = on => {
     const picture =
       here.picture === undefined ? null : here.picture === 'cocoa' ? (
         <Svg key="cocoa" source={COCOA} alt="A mug of cocoa with marshmallows" width={72} height={60} />
+      ) : here.picture === 'cookies' || here.picture === 'cookie-taken' ? (
+        <Svg
+          key={here.picture}
+          source={cookiesSvg(here.picture === 'cookie-taken')}
+          alt={here.picture === 'cookies' ? 'A tray of Christmas cookies' : 'A tray of Christmas cookies, one gone'}
+          width={84}
+          height={70}
+        />
       ) : 'tally' in here.picture ? (
         <Svg key="tally" source={tallySvg(here.picture.tally)} alt={`A tally card: ${here.picture.tally}`} width={72} height={60} />
       ) : (
@@ -778,10 +816,15 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
-        <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
+        {isHatDay ? (
+          <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat" width={56} height={63} />
+        ) : (
+          <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
+        )}
         {pictures}
         {picture}
         <Text>{here.line} </Text>
+        {treat}
         {show}
         {dismiss}
       </Box>

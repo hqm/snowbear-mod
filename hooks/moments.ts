@@ -11,9 +11,11 @@ export type Tally = {
   recoveries: number
   /** The night he last brought cocoa (see `nightOf`), so it is once a night. */
   cocoaNight: string
+  /** The day he last brought cookies (see `dayOf`), so it is once a day. */
+  cookieDay: string
 }
 
-export const NO_TALLY: Tally = { good: 0, recoveries: 0, cocoaNight: '' }
+export const NO_TALLY: Tally = { good: 0, recoveries: 0, cocoaNight: '', cookieDay: '' }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -24,7 +26,9 @@ export function tallyFrom(kept: unknown): Tally {
 
   const k = kept as Record<string, unknown>
 
-  return { good: count(k.good), recoveries: count(k.recoveries), cocoaNight: typeof k.cocoaNight === 'string' ? k.cocoaNight : '' }
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+  return { good: count(k.good), recoveries: count(k.recoveries), cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay) }
 }
 
 /** The night a moment belongs to: 11pm and 2am of one night are the same night. */
@@ -107,3 +111,80 @@ ${group(24)}${group(68)}
 <text x="60" y="82" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#111827">${n}</text>
 </svg>`
 }
+
+/** The days around Christmas, by local date: three before, the day, and one after. */
+export const isFestive = (now: number): boolean => {
+  const d = new Date(now)
+
+  return d.getMonth() === 11 && d.getDate() >= 22 && d.getDate() <= 26
+}
+
+/** The local day, for once-a-day things. */
+export const dayOf = (now: number): string => {
+  const d = new Date(now)
+
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+export function cookieLine(now: number, pick: (lines: readonly string[]) => string): string {
+  const date = new Date(now).getDate()
+
+  if (date === 25) {
+    return 'Merry Christmas. Snowbear baked cookies and wore the hat. Both are for you.'
+  }
+
+  if (date === 26) {
+    return 'Snowbear baked one more tray. Christmas is over. The cookies are not.'
+  }
+
+  return pick([
+    'Snowbear baked cookies. Sugar stars and gingerbread. Take one. Take two. Snowbear is not counting.',
+    'It is almost Christmas. Snowbear baked cookies. The gingerbread bears are not self-portraits.',
+    'Snowbear made a tray of cookies. The work can wait one cookie.',
+  ])
+}
+
+export const TAKEN = [
+  'Good choice. Snowbear made that one carefully.',
+  'Snowbear saved the one with the most frosting. You found it.',
+  'One cookie taken. Snowbear approves. The rest are also for you.',
+]
+
+/** A tray of Christmas cookies; `isTaken` leaves one gone, with crumbs. */
+export function cookiesSvg(isTaken: boolean): string {
+  const sprinkles = (cx: number, cy: number): string =>
+    `<path d="M ${cx - 5},${cy - 3} l 3,1 M ${cx + 3},${cy - 4} l 1,3 M ${cx - 2},${cy + 4} l 3,-1 M ${cx + 5},${cy + 2} l -1,3" stroke-width="2" stroke-linecap="round" stroke="#dc2626"/>`
+  const sugar = (cx: number, cy: number): string =>
+    `<circle cx="${cx}" cy="${cy}" r="11" fill="#fde68a" stroke="#111827" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="7.5" fill="#fff"/>${sprinkles(cx, cy)}`
+  const star = (cx: number, cy: number): string => {
+    const points = Array.from({ length: 10 }, (_, i) => {
+      const r = i % 2 === 0 ? 12 : 5.5
+      const a = (Math.PI / 5) * i - Math.PI / 2
+
+      return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`
+    })
+
+    return `<polygon points="${points.join(' ')}" fill="#fcd34d" stroke="#111827" stroke-width="2.5" stroke-linejoin="round"/>`
+  }
+  // A gingerbread bear: round ears, a round head, two dots and a smile of icing.
+  const gingerbread = (cx: number, cy: number): string =>
+    `<circle cx="${cx - 8}" cy="${cy - 8}" r="4.5" fill="#b45309" stroke="#111827" stroke-width="2.5"/><circle cx="${cx + 8}" cy="${cy - 8}" r="4.5" fill="#b45309" stroke="#111827" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="11" fill="#b45309" stroke="#111827" stroke-width="2.5"/><circle cx="${cx - 4}" cy="${cy - 2}" r="1.6" fill="#fff"/><circle cx="${cx + 4}" cy="${cy - 2}" r="1.6" fill="#fff"/><path d="M ${cx - 4},${cy + 4} Q ${cx},${cy + 7} ${cx + 4},${cy + 4}" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+  const crumbs = '<circle cx="84" cy="64" r="1.6" fill="#b45309"/><circle cx="89" cy="60" r="1.2" fill="#b45309"/><circle cx="80" cy="59" r="1.1" fill="#b45309"/>'
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">
+<ellipse cx="60" cy="66" rx="54" ry="24" fill="#cbd5e1" stroke="#111827" stroke-width="3"/>
+<ellipse cx="60" cy="62" rx="46" ry="18" fill="#e2e8f0"/>
+${sugar(32, 58)}${star(58, 50)}${gingerbread(60, 72)}${isTaken ? crumbs : gingerbread(84, 60)}${sugar(36, 76)}${star(86, 78)}
+</svg>`
+}
+
+/** Snowbear's Santa hat, drawn over the bear's own SVG in its coordinates. */
+export const SANTA_HAT = `<g>
+<path d="M 226,112 C 236,62 300,34 356,44 C 386,50 404,70 400,96 L 374,112 Z" fill="#dc2626" stroke="#111827" stroke-width="5.5" stroke-linejoin="round"/>
+<circle cx="402" cy="100" r="14" fill="#fff" stroke="#111827" stroke-width="5"/>
+<rect x="212" y="100" width="176" height="26" rx="13" fill="#fff" stroke="#111827" stroke-width="5.5"/>
+</g>`
+
+/** The bear wearing the hat: the hat drawn last, the frame raised to fit it. */
+export const withHat = (bear: string): string =>
+  bear.replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 30 240 270" width="240" height="270"').replace(/<\/svg>\s*$/, `${SANTA_HAT}</svg>`)

@@ -23,6 +23,7 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 
 - **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
 - **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship takes 18 sittings, so this is rare.
+- **Christmas.** From December 22 to 26 (local date) he wears a Santa hat whenever he appears, and once a day the first turn to end brings him with a tray of cookies (sugar stars and gingerbread bears) and a Take one button. `/snowbear set festive 0` turns both off.
 - **He keeps count.** Quietly, he counts good turns, and turnarounds: good turns that came right after the work had gone badly. He says so only at milestones (25, 100, 250, 500, 1000, 2500 and 5000 good turns, then every 5000; 5, 25, 50, 100, 250 and 500 turnarounds, then every 500), with his tally card. `/snowbear count` shows the count any time.
 
 ## His rules, and changing them
@@ -48,6 +49,7 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 | `hobby-gap` | 2880 | minutes at least between unprompted mentions of his hobbies, across all sessions |
 | `hobby-chance` | 0 | chance a good-turn visit also mentions a hobby, 0 to 1 |
 | `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
+| `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26; 0 for none |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 
