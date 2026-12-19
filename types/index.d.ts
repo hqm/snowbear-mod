@@ -9,8 +9,8 @@ export type Visit = {
   show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
   /** He offers the tray of cookies, as a button. */
   treat?: boolean
-  /** A small drawing he brings: a mug of cocoa, or his tally card. */
-  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { tally: number } | { newYear: number } | { gifts: { number: number; name: string; at: number }[] }
+  /** A small drawing he brings: cocoa, cookies, a New Year's banner, or the ships he gave. */
+  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { newYear: number } | { gifts: { number: number; name: string; at: number }[] }
 }
 
 declare module 'claude-code' {

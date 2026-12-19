@@ -25,7 +25,6 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 - **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship takes 18 sittings, so this is rare.
 - **Christmas.** From December 22 to 26 (local date) he wears a Santa hat whenever he appears, and once a day the first turn to end brings him with a tray of cookies (sugar stars and gingerbread bears) and a Take one button.
 - **New Year's Eve.** On December 31, and the small hours after midnight, he wears a striped party hat with confetti falling around him. Once that night, the first turn to end brings him with a banner for the new year, bunting, streamers and confetti. After midnight his line says the new year has come. `/snowbear set festive 0` turns off the Christmas and New Year's things.
-- **He keeps count.** Quietly, he counts good turns, and turnarounds: good turns that came right after the work had gone badly. He says so only at milestones (25, 100, 250, 500, 1000, 2500 and 5000 good turns, then every 5000; 5, 25, 50, 100, 250 and 500 turnarounds, then every 500), with his tally card. `/snowbear count` shows the count any time.
 
 ## His rules, and changing them
 
@@ -56,7 +55,7 @@ Only a prompt the person sends dismisses him; a turn started by a background tas
 
 The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
 
-His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`; the cocoa and the count in `hooks/moments.ts`.
+His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`; the cocoa and the holiday visits in `hooks/moments.ts`.
 
 ## Install
 

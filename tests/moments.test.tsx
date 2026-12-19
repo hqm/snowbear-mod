@@ -65,33 +65,12 @@ test('late at night he brings cocoa, once a night across sessions', async ($, on
   expect((await shown($)).line).toMatch(/cocoa/)
 })
 
-test('he counts what gets done, and says so only at milestones', async ($, on) => {
-  const clock = mock.clock(on, { now: new Date(2026, 11, 18, 14, 0).getTime() })
-  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0 }, tally: { good: 23, recoveries: 0 } }
-  let failing = false
-  engine(on, kept, () => failing)
+test('he does not announce counts of what got done', async ($, on) => {
+  mock.clock(on, { now: new Date(2026, 11, 18, 14, 0).getTime() })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0 }, tally: { good: 24, recoveries: 4 } }
+  engine(on, kept, () => false)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   await turn($, 1)
   expect((await shown($)).line).toBeUndefined()
-  await clock.advance(60_000)
-
-  await turn($, 2)
-  const said = await shown($)
-  expect(said.line).toMatch(/25/)
-  expect(said.alts).toContain('A tally card: 25')
-  expect(kept.tally).toMatchObject({ good: 25 })
-
-  // A turn that went badly, then one that went well: a turnaround, counted.
-  await $.prompt.submit({ text: 'fix it', wait: false, origin: { kind: 'composer' } })
-  failing = true
-  await $.tool.call({ tool: 'Bash', command: 'make' })
-  await $.tool.call({ tool: 'Bash', command: 'make' })
-  await $.turn.complete({ answer: 'Failed.', durationMs: 10, isAborted: false, turnId: 't3', reason: 'answer' })
-  failing = false
-  await turn($, 4)
-  expect(kept.tally).toMatchObject({ good: 26, recoveries: 1 })
-
-  const count = await $.command.run({ command: 'snowbear', args: 'count' })
-  expect(count.text).toMatch(/26 things done since he started, 1 of them after the work had gone badly/)
 })

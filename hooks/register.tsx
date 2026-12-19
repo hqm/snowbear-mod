@@ -18,14 +18,9 @@ import {
   newYearSvg,
   withHat,
   withPartyHat,
-  goodMilestoneLine,
-  isGoodMilestone,
   isLate,
-  isRecoveryMilestone,
   nightOf,
-  recoveryMilestoneLine,
   tallyFrom,
-  tallySvg,
 } from './moments'
 import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
 
@@ -162,8 +157,7 @@ function describe(r: Rules): string {
     r.festive >= 1
       ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti."
       : ''
-  const counts =
-    ' He counts what gets done, and says so only at milestones. When he has finished a ship and you get through a rough stretch, he gives it to you.'
+  const counts = ' When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
   return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${festive}${counts} Snowbear always comes when called with /snowbear.`
 }
@@ -171,11 +165,11 @@ function describe(r: Rules): string {
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear count shows his tally. /snowbear shelf shows the ships he gave you.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear shelf shows the ships he gave you.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.13.0'
+const VERSION = '0.14.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -205,7 +199,7 @@ const HOBBIES_KEY = 'hobbies'
 const loadHobbies = async ($: EngineInterface): Promise<Hobbies> => hobbiesFrom(await $.store.get(HOBBIES_KEY))
 const bothOf = (h: Hobbies): Progress[] => [progressOf(h, 'ship'), progressOf(h, 'tree')]
 const SMALL_TALK_GAP_MS = 30 * 60_000
-/** His count of what got done, and the night he last brought cocoa, shared by every session. */
+/** The night he last brought cocoa and the days of his holiday visits, shared by every session. */
 const TALLY_KEY = 'tally'
 const PROUD = ['Snowbear is not bragging.', 'It takes time. Snowbear has time.', 'Patience. Then more patience.']
 /** How long an answer to a question stays. */
@@ -405,7 +399,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question | hobby | count | shelf | rules | why | set <name> <value> | more | less | reset]',
+      argumentHint: '[question | hobby | shelf | rules | why | set <name> <value> | more | less | reset]',
     })
     await $.tool.register({
       name: 'rules',
@@ -507,17 +501,6 @@ export const register: Register = on => {
             : `The shelf is empty. Snowbear is keeping ship number ${kept} for the right day.`
           : `${shelf.length === 1 ? 'One ship' : `${shelf.length} ships`} on your shelf: ${shelf.map(g => g.name).join(', ')}. Snowbear dusts ${shelf.length === 1 ? 'it' : 'them'}.`
       await appear($, line, ANSWER_STAY_MS, shelf.length === 0 ? { kind: 'moment' } : { kind: 'moment', picture: { gifts: shelf.slice(-3) } })
-
-      return { text: line }
-    }
-
-    if ((verb === 'count' || verb === 'tally') && rest.length === 0) {
-      const tally = tallyFrom(await $.store.get(TALLY_KEY))
-      const line =
-        tally.good === 0
-          ? 'Snowbear has started counting. Nothing to report yet. He is patient.'
-          : `Snowbear's count: ${tally.good} things done since he started, ${tally.recoveries} of them after the work had gone badly.`
-      await appear($, line, ANSWER_STAY_MS, { kind: 'moment', picture: { tally: tally.good } })
 
       return { text: line }
     }
@@ -624,27 +607,13 @@ export const register: Register = on => {
 
     const turnStrain =
       failures + (e.reason === 'error' ? 2 : 0) + (e.reason === 'aborted' ? 1 : 0) + (isFedUp ? 1.5 : 0)
-    const strainBefore = strain
     strain = strain / 2 + turnStrain
     const now = await $.clock.now()
     const quietFor = now - lastVisitAt
     const rules = await loadRules($)
 
-    // He counts good turns, and the good turns that came after things had gone badly.
     const isGoodTurn = e.reason === 'answer' && tools >= rules.minTools && turnStrain <= rules.maxFailures
-    const tallyBefore = tallyFrom(await $.store.get(TALLY_KEY))
-    const isRecovery = isGoodTurn && strainBefore >= rules.troubleAt / 2
-    const tally = {
-      ...tallyBefore,
-      good: tallyBefore.good + (isGoodTurn ? 1 : 0),
-      recoveries: tallyBefore.recoveries + (isRecovery ? 1 : 0),
-    }
-    const milestone =
-      isRecovery && isRecoveryMilestone(tally.recoveries)
-        ? recoveryMilestoneLine(tally.recoveries, pick)
-        : isGoodTurn && isGoodMilestone(tally.good)
-          ? goodMilestoneLine(tally.good, pick)
-          : undefined
+    const tally = { ...tallyFrom(await $.store.get(TALLY_KEY)) }
     // Around Christmas, once a day across sessions, a tray of cookies.
     const isCookies = rules.festive >= 1 && isFestive(now) && tally.cookieDay !== dayOf(now)
     // On New Year's Eve, once, confetti and a banner for the year to come.
@@ -664,7 +633,7 @@ export const register: Register = on => {
       tally.cocoaNight = nightOf(now)
     }
 
-    if (isGoodTurn || isCocoa || isCookies || isNewYear) {
+    if (isCocoa || isCookies || isNewYear) {
       await $.store.set(TALLY_KEY, tally)
     }
 
@@ -718,10 +687,6 @@ export const register: Register = on => {
       note(now, `${facts}: through a rough stretch, he gives ship number ${gift}`)
       lastVisitAt = now
       giveShip($, gift)
-    } else if (milestone !== undefined) {
-      note(now, `${facts}: a milestone (${tally.good} good turns, ${tally.recoveries} turnarounds), he says so`)
-      lastVisitAt = now
-      await appear($, milestone, 0, { kind: 'moment', picture: { tally: isRecovery && isRecoveryMilestone(tally.recoveries) ? tally.recoveries : tally.good } })
     } else if (isSmallTalk && tools === 0 && e.reason === 'answer' && strain < rules.troubleAt && smallTalkQuiet) {
       // Small talk: he joins in with his hobbies, and offers to show them.
       note(now, `${facts}: small talk, he brings up his hobbies`)
@@ -829,8 +794,6 @@ export const register: Register = on => {
         />
       ) : 'newYear' in here.picture ? (
         <Svg key="new-year" source={newYearSvg(here.picture.newYear)} alt={`A banner: Happy ${here.picture.newYear}`} width={84} height={70} />
-      ) : 'tally' in here.picture ? (
-        <Svg key="tally" source={tallySvg(here.picture.tally)} alt={`A tally card: ${here.picture.tally}`} width={72} height={60} />
       ) : (
         here.picture.gifts.map(g => (
           <Svg key={`gift-${g.number}`} source={giftSvg(g)} alt={`Ship number ${g.number} in a bottle: ${g.name}`} width={84} height={70} />

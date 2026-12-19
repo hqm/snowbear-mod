@@ -1,14 +1,10 @@
 /**
- * Two small, rare kindnesses: cocoa when the person works late, once a night,
- * and a count of what got done, said only at milestones. What they need to
- * remember is kept in the mod's store, so every session shares it.
+ * Small, rare kindnesses: cocoa when the person works late, once a night, and
+ * the Christmas and New Year's visits. What they need to remember is kept in
+ * the mod's store, so every session shares it.
  */
 
 export type Tally = {
-  /** Good turns since Snowbear started counting. */
-  good: number
-  /** Good turns that came right after the work had gone badly. */
-  recoveries: number
   /** The night he last brought cocoa (see `nightOf`), so it is once a night. */
   cocoaNight: string
   /** The day he last brought cookies (see `dayOf`), so it is once a day. */
@@ -17,7 +13,7 @@ export type Tally = {
   newYear: number
 }
 
-export const NO_TALLY: Tally = { good: 0, recoveries: 0, cocoaNight: '', cookieDay: '', newYear: 0 }
+export const NO_TALLY: Tally = { cocoaNight: '', cookieDay: '', newYear: 0 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -30,7 +26,7 @@ export function tallyFrom(kept: unknown): Tally {
 
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-  return { good: count(k.good), recoveries: count(k.recoveries), cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear) }
+  return { cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear) }
 }
 
 /** The night a moment belongs to: 11pm and 2am of one night are the same night. */
@@ -46,27 +42,6 @@ export const isLate = (now: number, lateHour: number): boolean => {
 
   return lateHour < 24 && (hour >= lateHour || hour < 5)
 }
-
-const GOOD_MILESTONES = [25, 100, 250, 500, 1000, 2500, 5000]
-const RECOVERY_MILESTONES = [5, 25, 50, 100, 250, 500]
-
-/** A milestone, past the list, every 5000 good turns or every 500 turnarounds. */
-export const isGoodMilestone = (n: number): boolean => GOOD_MILESTONES.includes(n) || (n > 5000 && n % 5000 === 0)
-export const isRecoveryMilestone = (n: number): boolean =>
-  RECOVERY_MILESTONES.includes(n) || (n > 500 && n % 500 === 0)
-
-export const goodMilestoneLine = (n: number, pick: (lines: readonly string[]) => string): string =>
-  pick([
-    `Snowbear has been keeping count. ${n} things done since he started. He did not say anything before. He is saying it now.`,
-    `${n} things done. Snowbear counted every one, quietly. He wanted you to know.`,
-    `Snowbear kept a tally. ${n} good turns. Snowbear is proud. He will only say it once.`,
-  ])
-
-export const recoveryMilestoneLine = (n: number, pick: (lines: readonly string[]) => string): string =>
-  pick([
-    `Snowbear also counts the hard ones. ${n} times the work went badly, and you turned it around anyway.`,
-    `${n} times now, things broke and you fixed them. Snowbear has been counting. That is not luck.`,
-  ])
 
 export const cocoaLine = (isRough: boolean, pick: (lines: readonly string[]) => string): string =>
   isRough
@@ -101,18 +76,6 @@ export const COCOA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 1
 <rect x="45" y="32" width="8" height="6" rx="2" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(-12 49 35)"/>
 <rect x="58" y="31" width="8" height="6" rx="2" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(10 62 34)"/>
 </svg>`
-
-/** A card of tally marks, with the count under it. */
-export function tallySvg(n: number): string {
-  const group = (x: number): string =>
-    `<path d="M ${x},24 V 56 M ${x + 8},24 V 56 M ${x + 16},24 V 56 M ${x + 24},24 V 56" stroke="#111827" stroke-width="3.5" stroke-linecap="round"/><path d="M ${x - 4},52 L ${x + 28},28" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>`
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">
-<rect x="10" y="12" width="100" height="80" rx="6" fill="#fef9c3" ${S}/>
-${group(24)}${group(68)}
-<text x="60" y="82" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#111827">${n}</text>
-</svg>`
-}
 
 /** The days around Christmas, by local date: three before, the day, and one after. */
 export const isFestive = (now: number): boolean => {
