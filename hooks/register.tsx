@@ -65,8 +65,8 @@ const DEFAULTS: Rules = {
   stay: 25,
   troubleStay: 45,
   lull: 15,
-  // About twice in a working day, in a lull: not more.
-  hobbyGap: 300,
+  // About once every two days, in a lull: not more.
+  hobbyGap: 2880,
   hobbyChance: 0,
   late: 23,
 }
@@ -82,7 +82,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a good turn; 0 is until the next prompt' },
   troubleStay: { name: 'trouble-stay', min: 0, max: 3600, help: 'seconds he stays when work goes badly; 0 is until the next prompt' },
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
-  hobbyGap: { name: 'hobby-gap', min: 0, max: 1440, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
+  hobbyGap: { name: 'hobby-gap', min: 0, max: 20160, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
@@ -140,7 +140,7 @@ function describe(r: Rules): string {
 
   const lull = r.lull === 0 ? 'not after quiet spells' : `after ${num(r.lull)} quiet minutes`
   const unprompted = r.hobbyChance === 0 ? lull : `${lull} and in ${num(r.hobbyChance * 100)} good-turn visits in 100`
-  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes across all sessions. He also talks about them during small talk.`
+  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes (${num(r.hobbyGap / 1440)} days) across all sessions. He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
   const counts =
@@ -156,7 +156,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.11.0'
+const VERSION = '0.11.1'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a

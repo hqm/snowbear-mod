@@ -77,7 +77,7 @@ test('after a quiet spell he works on a hobby, offers to show it, and shows it',
   expect(why.text).toMatch(/quiet for 15 min: a sitting on the juniper; he comes to say so/)
 })
 
-test('unprompted, he brings up his hobbies about twice a day: at most once in 5 hours, across sessions', async ($, on) => {
+test('unprompted, he brings up his hobbies about once every two days, across sessions', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
   const kept: Record<string, unknown> = { rules: { late: 24, chance: 0 } }
   engine(on, kept)
@@ -103,12 +103,12 @@ test('unprompted, he brings up his hobbies about twice a day: at most once in 5 
 
   expect((kept.hobbies as { tree: number; ship: number }).tree + (kept.hobbies as { ship: number }).ship).toBe(4)
 
-  // Five hours on, the next lull brings him back.
-  await clock.advance(60 * 60_000)
+  // Two days on, the next lull brings him back.
+  await clock.advance(45 * 60 * 60_000)
   expect(await quietTurn(5)).toMatch(/Snowbear/)
 
   const why = await $.command.run({ command: 'snowbear', args: 'why' })
-  expect(why.text).toMatch(/he stays away \(he brought up a hobby less than 300 min ago\)/)
+  expect(why.text).toMatch(/he stays away \(he brought up a hobby less than 2880 min ago\)/)
 })
 
 test('a prompt before the quiet spell ends stops it', async ($, on) => {
@@ -147,7 +147,7 @@ test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, 
   expect(shown.text).toMatch(/Ship number 1: in the bottle, masts down\. The juniper: trunk bent\./)
 
   const rules = await $.command.run({ command: 'snowbear', args: 'rules' })
-  expect(rules.text).toMatch(/Unprompted, he brings them up after 15 quiet minutes, at most once every 300 minutes across all sessions\./)
+  expect(rules.text).toMatch(/Unprompted, he brings them up after 15 quiet minutes, at most once every 2880 minutes \(2 days\) across all sessions\./)
 })
 
 test('now and then a good-turn visit mentions a hobby', async ($, on) => {
