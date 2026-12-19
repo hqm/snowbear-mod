@@ -2,11 +2,13 @@ export type Visit = {
   line: string
   seq: number
   /** What brought him: trouble keeps its line up over a hobby mention. */
-  kind?: 'trouble' | 'good' | 'hobby' | 'summoned'
+  kind?: 'trouble' | 'good' | 'hobby' | 'summoned' | 'moment'
   /** Hobbies he offers to show, as a button. */
   offer?: ('ship' | 'tree')[]
   /** Hobbies he is showing, with the stage each stood at. */
   show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
+  /** A small drawing he brings: a mug of cocoa, or his tally card. */
+  picture?: 'cocoa' | { tally: number }
 }
 
 declare module 'claude-code' {

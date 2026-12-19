@@ -6,7 +6,8 @@ const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop'
 test('after a good turn Snowbear comes by himself and stays', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
   let stay = 0
-  on('store.get', () => ({ value: { chance: 1, gap: 0, stay } }))
+  on('store.get', (_, e) => ({ value: e.key === 'rules' ? { chance: 1, gap: 0, stay, late: 24 } : undefined }))
+  on('store.set', () => ({ value: undefined }))
   on('command.register', () => ({ value: { command: 'snowbear' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__snowbear__rules' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))

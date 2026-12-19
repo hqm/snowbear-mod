@@ -19,6 +19,11 @@ Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Both take
 
 Unprompted, he brings them up only in a lull, and at most once every 5 hours across all sessions: about twice a working day. In between he keeps working on them quietly. Small talk is your choice, so there he joins in whenever it has been half an hour. He never brings them up while the work is going badly. To also have good-turn visits mention them now and then, set `hobby-chance` (for example 0.2); those are held to the same 5-hour gap.
 
+## Small kindnesses
+
+- **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
+- **He keeps count.** Quietly, he counts good turns, and turnarounds: good turns that came right after the work had gone badly. He says so only at milestones (25, 100, 250, 500, 1000, 2500 and 5000 good turns, then every 5000; 5, 25, 50, 100, 250 and 500 turnarounds, then every 500), with his tally card. `/snowbear count` shows the count any time.
+
 ## His rules, and changing them
 
 - `/snowbear rules`: he explains when he comes and how often, with the current settings.
@@ -41,12 +46,13 @@ Unprompted, he brings them up only in a lull, and at most once every 5 hours acr
 | `lull` | 15 | minutes of quiet after a turn before he brings up his hobbies; 0 is never |
 | `hobby-gap` | 300 | minutes at least between unprompted mentions of his hobbies, across all sessions |
 | `hobby-chance` | 0 | chance a good-turn visit also mentions a hobby, 0 to 1 |
+| `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 
 The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
 
-His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`.
+His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`; the cocoa and the count in `hooks/moments.ts`.
 
 ## Install
 

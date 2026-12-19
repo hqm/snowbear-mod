@@ -42,7 +42,7 @@ test('hobbies grow by sittings, a ship at a time, the juniper for good', () => {
 
 test('after a quiet spell he works on a hobby, offers to show it, and shows it', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 15 } }
+  const kept: Record<string, unknown> = { rules: { late: 24, chance: 0, lull: 15 } }
   engine(on, kept)
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -79,7 +79,7 @@ test('after a quiet spell he works on a hobby, offers to show it, and shows it',
 
 test('unprompted, he brings up his hobbies about twice a day: at most once in 5 hours, across sessions', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { chance: 0 } }
+  const kept: Record<string, unknown> = { rules: { late: 24, chance: 0 } }
   engine(on, kept)
   const quietTurn = async (n: number): Promise<string | undefined> => {
     await $.prompt.submit({ text: `task ${n}`, wait: false, origin: { kind: 'composer' } })
@@ -113,7 +113,7 @@ test('unprompted, he brings up his hobbies about twice a day: at most once in 5 
 
 test('a prompt before the quiet spell ends stops it', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 15 } }
+  const kept: Record<string, unknown> = { rules: { late: 24, chance: 0, lull: 15 } }
   engine(on, kept)
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -126,7 +126,7 @@ test('a prompt before the quiet spell ends stops it', async ($, on) => {
 
 test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { chance: 0 }, hobbies: { ship: 13, tree: 7 } }
+  const kept: Record<string, unknown> = { rules: { late: 24, chance: 0 }, hobbies: { ship: 13, tree: 7 } }
   engine(on, kept)
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -152,7 +152,7 @@ test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, 
 
 test('now and then a good-turn visit mentions a hobby', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { chance: 1, gap: 0, hobbyChance: 1 }, hobbies: { ship: 9 } }
+  const kept: Record<string, unknown> = { rules: { late: 24, chance: 1, gap: 0, hobbyChance: 1 }, hobbies: { ship: 9 } }
   engine(on, kept)
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })

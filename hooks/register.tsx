@@ -3,6 +3,18 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Visit } from '../types'
 import type { Hobbies, Hobby, Progress } from './hobbies'
+import {
+  COCOA,
+  cocoaLine,
+  goodMilestoneLine,
+  isGoodMilestone,
+  isLate,
+  isRecoveryMilestone,
+  nightOf,
+  recoveryMilestoneLine,
+  tallyFrom,
+  tallySvg,
+} from './moments'
 import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
@@ -38,6 +50,8 @@ type Rules = {
   hobbyGap: number
   /** Chance (0 to 1) that a good-turn visit also mentions a hobby (still held to `hobbyGap`). */
   hobbyChance: number
+  /** Hour (local) from which he brings cocoa, once a night, when the person works late; 24 is never. */
+  late: number
 }
 
 const DEFAULTS: Rules = {
@@ -53,6 +67,7 @@ const DEFAULTS: Rules = {
   // About twice in a working day, in a lull: not more.
   hobbyGap: 300,
   hobbyChance: 0,
+  late: 23,
 }
 
 /** Each rule's name as typed, its range, and what it means. */
@@ -68,6 +83,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
   hobbyGap: { name: 'hobby-gap', min: 0, max: 1440, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
+  late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
 const STORE_KEY = 'rules'
@@ -125,17 +141,20 @@ function describe(r: Rules): string {
   const unprompted = r.hobbyChance === 0 ? lull : `${lull} and in ${num(r.hobbyChance * 100)} good-turn visits in 100`
   const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes across all sessions. He also talks about them during small talk.`
 
-  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies} Snowbear always comes when called with /snowbear.`
+  const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
+  const counts = ' He counts what gets done, and says so only at milestones.'
+
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${counts} Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear count shows his tally.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.9.2'
+const VERSION = '0.10.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -165,6 +184,8 @@ const HOBBIES_KEY = 'hobbies'
 const loadHobbies = async ($: EngineInterface): Promise<Hobbies> => hobbiesFrom(await $.store.get(HOBBIES_KEY))
 const bothOf = (h: Hobbies): Progress[] => [progressOf(h, 'ship'), progressOf(h, 'tree')]
 const SMALL_TALK_GAP_MS = 30 * 60_000
+/** His count of what got done, and the night he last brought cocoa, shared by every session. */
+const TALLY_KEY = 'tally'
 const PROUD = ['Snowbear is not bragging.', 'It takes time. Snowbear has time.', 'Patience. Then more patience.']
 /** How long an answer to a question stays. */
 const ANSWER_STAY_MS = 90_000
@@ -347,7 +368,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question | rules | why | set <name> <value> | more | less | reset]',
+      argumentHint: '[question | hobby | count | rules | why | set <name> <value> | more | less | reset]',
     })
     await $.tool.register({
       name: 'rules',
@@ -434,6 +455,17 @@ export const register: Register = on => {
 
     if ((verb === 'hobby' || verb === 'hobbies' || verb === 'ship' || verb === 'tree') && rest.length === 0) {
       const line = await showHobbies($, verb === 'ship' || verb === 'tree' ? verb : undefined)
+
+      return { text: line }
+    }
+
+    if ((verb === 'count' || verb === 'tally') && rest.length === 0) {
+      const tally = tallyFrom(await $.store.get(TALLY_KEY))
+      const line =
+        tally.good === 0
+          ? 'Snowbear has started counting. Nothing to report yet. He is patient.'
+          : `Snowbear's count: ${tally.good} things done since he started, ${tally.recoveries} of them after the work had gone badly.`
+      await appear($, line, ANSWER_STAY_MS, { kind: 'moment', picture: { tally: tally.good } })
 
       return { text: line }
     }
@@ -540,10 +572,37 @@ export const register: Register = on => {
 
     const turnStrain =
       failures + (e.reason === 'error' ? 2 : 0) + (e.reason === 'aborted' ? 1 : 0) + (isFedUp ? 1.5 : 0)
+    const strainBefore = strain
     strain = strain / 2 + turnStrain
     const now = await $.clock.now()
     const quietFor = now - lastVisitAt
     const rules = await loadRules($)
+
+    // He counts good turns, and the good turns that came after things had gone badly.
+    const isGoodTurn = e.reason === 'answer' && tools >= rules.minTools && turnStrain <= rules.maxFailures
+    const tallyBefore = tallyFrom(await $.store.get(TALLY_KEY))
+    const isRecovery = isGoodTurn && strainBefore >= rules.troubleAt / 2
+    const tally = {
+      ...tallyBefore,
+      good: tallyBefore.good + (isGoodTurn ? 1 : 0),
+      recoveries: tallyBefore.recoveries + (isRecovery ? 1 : 0),
+    }
+    const milestone =
+      isRecovery && isRecoveryMilestone(tally.recoveries)
+        ? recoveryMilestoneLine(tally.recoveries, pick)
+        : isGoodTurn && isGoodMilestone(tally.good)
+          ? goodMilestoneLine(tally.good, pick)
+          : undefined
+    // Late at night, once a night across sessions, he brings cocoa.
+    const isCocoa = isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+
+    if (isCocoa) {
+      tally.cocoaNight = nightOf(now)
+    }
+
+    if (isGoodTurn || isCocoa) {
+      await $.store.set(TALLY_KEY, tally)
+    }
 
     // Small talk is the person's choice: he joins in at most every half hour.
     const smallTalkQuiet = lastHobbyAt === 0 || now - lastHobbyAt >= SMALL_TALK_GAP_MS
@@ -563,12 +622,20 @@ export const register: Register = on => {
 
     const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
 
-    if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
+    if (isCocoa) {
+      note(now, `${facts}: it is late, he brings cocoa`)
+      lastVisitAt = now
+      await appear($, cocoaLine(strain >= rules.troubleAt / 2, pick), 0, { kind: 'moment', picture: 'cocoa' })
+    } else if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
       note(now, `${facts}: trouble, he comes`)
       lastVisitAt = now
       // He has spoken: the same trouble does not bring him straight back.
       strain = strain / 2
       remark($, TROUBLE, pick(ROUGH), rules.troubleStay * 1000, 'trouble')
+    } else if (milestone !== undefined) {
+      note(now, `${facts}: a milestone (${tally.good} good turns, ${tally.recoveries} turnarounds), he says so`)
+      lastVisitAt = now
+      await appear($, milestone, 0, { kind: 'moment', picture: { tally: isRecovery && isRecoveryMilestone(tally.recoveries) ? tally.recoveries : tally.good } })
     } else if (isSmallTalk && tools === 0 && e.reason === 'answer' && strain < rules.troubleAt && smallTalkQuiet) {
       // Small talk: he joins in with his hobbies, and offers to show them.
       note(now, `${facts}: small talk, he brings up his hobbies`)
@@ -654,10 +721,18 @@ export const register: Register = on => {
       </Box>
     ))
 
+    const picture =
+      here.picture === undefined ? null : here.picture === 'cocoa' ? (
+        <Svg key="cocoa" source={COCOA} alt="A mug of cocoa with marshmallows" width={72} height={60} />
+      ) : (
+        <Svg key="tally" source={tallySvg(here.picture.tally)} alt={`A tally card: ${here.picture.tally}`} width={72} height={60} />
+      )
+
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
         <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
         {pictures}
+        {picture}
         <Text>{here.line} </Text>
         {show}
         {dismiss}
