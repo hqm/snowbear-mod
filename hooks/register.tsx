@@ -180,7 +180,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.15.0'
+const VERSION = '0.15.1'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -840,7 +840,7 @@ export const register: Register = on => {
         {here.axe === true ? (
           <Svg key={`bear-${here.seq}`} source={withAxe(BEAR)} alt="Snowbear, a polar bear, holding an axe" width={73} height={56} />
         ) : hat === 'santa' ? (
-          <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat" width={56} height={63} />
+          <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat and reindeer antlers" width={56} height={66} />
         ) : hat === 'party' ? (
           <Svg key={`bear-${here.seq}`} source={withPartyHat(BEAR)} alt="Snowbear, a polar bear, in a party hat, with confetti" width={56} height={67} />
         ) : (

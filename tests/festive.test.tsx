@@ -48,7 +48,7 @@ test('around Christmas he wears a Santa hat and brings cookies once a day', asyn
 
   const first = await turn($, 1)
   expect(first.line).toMatch(/cookies/)
-  expect(first.alts).toEqual(['Snowbear, a polar bear, in a Santa hat', 'A tray of Christmas cookies'])
+  expect(first.alts).toEqual(['Snowbear, a polar bear, in a Santa hat and reindeer antlers', 'A tray of Christmas cookies'])
   await first.ui.press({ key: 'cookie' })
   expect((await first.ui.find({ type: 'Text', text: /\w/ }))?.text).toMatch(/Snowbear|cookie/)
   expect((await first.ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A tray of Christmas cookies, one gone')
@@ -67,7 +67,7 @@ test('around Christmas he wears a Santa hat and brings cookies once a day', asyn
   await christmas.ui.unmount()
   await $.command.run({ command: 'snowbear', args: '' })
   const summoned = await $.ui.mount(ABOVE)
-  expect((await summoned.findAll({ type: 'Svg' }))[0].props.alt).toBe('Snowbear, a polar bear, in a Santa hat')
+  expect((await summoned.findAll({ type: 'Svg' }))[0].props.alt).toBe('Snowbear, a polar bear, in a Santa hat and reindeer antlers')
   await summoned.unmount()
 
   // After the 26th, the hat comes off and the cookies stop.

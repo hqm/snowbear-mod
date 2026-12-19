@@ -146,15 +146,18 @@ ${sugar(32, 58)}${star(58, 50)}${gingerbread(60, 72)}${isTaken ? crumbs : ginger
 }
 
 /** Snowbear's Santa hat, drawn over the bear's own SVG in its coordinates. */
+/** A Santa hat, with costume reindeer antlers on a headband under its brim, in the bear's coordinates. */
 export const SANTA_HAT = `<g>
 <path d="M 226,112 C 236,62 300,34 356,44 C 386,50 404,70 400,96 L 374,112 Z" fill="#dc2626" stroke="#111827" stroke-width="5.5" stroke-linejoin="round"/>
-<circle cx="402" cy="100" r="14" fill="#fff" stroke="#111827" stroke-width="5"/>
+<path d="M 236,112 C 228,82 212,58 196,30 M 221,74 L 242,52 M 207,50 L 222,28" fill="none" stroke="#111827" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M 236,112 C 228,82 212,58 196,30 M 221,74 L 242,52 M 207,50 L 222,28" fill="none" stroke="#a16207" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 364,112 C 372,82 388,58 404,30 M 379,74 L 358,52 M 393,50 L 378,28" fill="none" stroke="#111827" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M 364,112 C 372,82 388,58 404,30 M 379,74 L 358,52 M 393,50 L 378,28" fill="none" stroke="#a16207" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="212" y="100" width="176" height="26" rx="13" fill="#fff" stroke="#111827" stroke-width="5.5"/>
+<circle cx="402" cy="100" r="14" fill="#fff" stroke="#111827" stroke-width="5"/>
 </g>`
 
-/** The bear wearing the hat: the hat drawn last, the frame raised to fit it. */
+/** The bear wearing the hat and antlers: drawn last, the frame raised to fit them. */
 export const withHat = (bear: string): string =>
-  bear.replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 30 240 270" width="240" height="270"').replace(/<\/svg>\s*$/, `${SANTA_HAT}</svg>`)
+  bear.replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 16 240 284" width="240" height="284"').replace(/<\/svg>\s*$/, `${SANTA_HAT}</svg>`)
 
 /** New Year's Eve, by local time: all of December 31, and the small hours after midnight. */
 export const isNewYearsEve = (now: number): boolean => {
