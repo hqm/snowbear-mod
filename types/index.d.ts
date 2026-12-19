@@ -7,6 +7,8 @@ export type Visit = {
   offer?: ('ship' | 'tree')[]
   /** Hobbies he is showing, with the stage each stood at. */
   show?: { hobby: 'ship' | 'tree'; stage: number; number: number }[]
+  /** He holds his axe and offers to help with the bugs, as a button. */
+  axe?: boolean
   /** He offers the tray of cookies, as a button. */
   treat?: boolean
   /** A small drawing he brings: cocoa, cookies, a New Year's banner, or the ships he gave. */

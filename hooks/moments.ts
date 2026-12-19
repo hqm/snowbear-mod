@@ -11,9 +11,11 @@ export type Tally = {
   cookieDay: string
   /** The last new year he celebrated (see `newYearOf`), so it is once a year. */
   newYear: number
+  /** When he last brought the axe, so it stays rare. */
+  axeAt: number
 }
 
-export const NO_TALLY: Tally = { cocoaNight: '', cookieDay: '', newYear: 0 }
+export const NO_TALLY: Tally = { cocoaNight: '', cookieDay: '', newYear: 0, axeAt: 0 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -26,7 +28,7 @@ export function tallyFrom(kept: unknown): Tally {
 
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-  return { cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear) }
+  return { cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear), axeAt: count(k.axeAt) }
 }
 
 /** The night a moment belongs to: 11pm and 2am of one night are the same night. */
@@ -251,3 +253,31 @@ export function newYearSvg(year: number): string {
 ${confetti(10, 76, 100, 20, 14, 1)}
 </svg>`
 }
+
+/** A wood axe, its handle under his right paw and its head over his shoulder, in the bear's coordinates. */
+export const AXE = `<g>
+<path d="M 352,284 L 400,142" stroke="#111827" stroke-width="13" stroke-linecap="round"/>
+<path d="M 352,284 L 400,142" stroke="#b45309" stroke-width="7" stroke-linecap="round"/>
+<path d="M 390,150 L 398,126 L 424,134 C 438,124 452,124 458,128 C 460,148 452,170 440,180 C 436,172 426,166 416,164 Z" fill="#cbd5e1" stroke="#111827" stroke-width="5" stroke-linejoin="round"/>
+<path d="M 452,136 C 452,150 448,162 440,170" fill="none" stroke="#f8fafc" stroke-width="3.5" stroke-linecap="round"/>
+</g>`
+
+/** The bear holding his axe: drawn behind the right paw, so the paw grips it. */
+export const withAxe = (bear: string): string =>
+  bear
+    .replace('viewBox="180 76 240 224" width="240" height="224"', 'viewBox="180 76 290 224" width="290" height="224"')
+    .replace('<g class="paw">', `${AXE}<g class="paw">`)
+
+/** When many things have gone wrong, rarely, he brings the axe and offers to help. */
+export const axeLine = (pick: (lines: readonly string[]) => string): string =>
+  pick([
+    'Many bugs today. Snowbear brought his axe. Snowbear can help.',
+    'Snowbear counted the errors. Too many. Snowbear is here, with the axe. Say the word.',
+    'The bugs have multiplied. Snowbear does not panic. Snowbear brings the axe. Shall Snowbear help.',
+  ])
+
+/** What he asks Claude to do when the person accepts his help. */
+export const AXE_PROMPT =
+  'Snowbear is helping with the bugs. Stop and take stock: list every error and failure from this session, ' +
+  'group the ones that share a cause, and find the root cause of each group. Then fix them one at a time, ' +
+  'smallest and most certain first, running the relevant check after each fix. Report what was fixed and what remains.'

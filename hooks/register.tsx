@@ -5,8 +5,10 @@ import type { Visit } from '../types'
 import type { Hobbies, Hobby, Progress } from './hobbies'
 import { giftLine, giftSvg, shipName, shipToGive } from './hobbies'
 import {
+  AXE_PROMPT,
   COCOA,
   TAKEN,
+  axeLine,
   cocoaLine,
   cookieLine,
   cookiesSvg,
@@ -17,6 +19,7 @@ import {
   newYearOf,
   newYearSvg,
   withHat,
+  withAxe,
   withPartyHat,
   isLate,
   nightOf,
@@ -61,6 +64,8 @@ type Rules = {
   late: number
   /** 1: a Santa hat and cookies December 22 to 26, a party hat and confetti on New Year's Eve; 0: none. */
   festive: number
+  /** Days, at least, between visits with the axe when many things go wrong; 0: never. */
+  axe: number
 }
 
 const DEFAULTS: Rules = {
@@ -78,6 +83,7 @@ const DEFAULTS: Rules = {
   hobbyChance: 0,
   late: 23,
   festive: 1,
+  axe: 150,
 }
 
 /** Each rule's name as typed, its range, and what it means. */
@@ -93,6 +99,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
   hobbyGap: { name: 'hobby-gap', min: 0, max: 20160, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
   hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
+  axe: { name: 'axe', min: 0, max: 3650, help: 'days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never' },
   festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none" },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
@@ -157,9 +164,13 @@ function describe(r: Rules): string {
     r.festive >= 1
       ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti."
       : ''
+  const axe =
+    r.axe === 0
+      ? ''
+      : ` When very many things go wrong (strain ${num(r.troubleAt * 2)}), he comes with his axe and offers to help, at most once every ${num(r.axe)} days.`
   const counts = ' When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
-  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${festive}${counts} Snowbear always comes when called with /snowbear.`
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${festive}${axe}${counts} Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
@@ -169,7 +180,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.14.0'
+const VERSION = '0.15.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -266,6 +277,12 @@ const pick = (lines: readonly string[]): string =>
   lines[Math.floor(Math.random() * lines.length)] ?? 'Snowbear is here.'
 
 let seq = 0
+
+/** He was offered the chance to help with the bugs, and it was taken: he asks Claude to go after them. */
+async function helpWithBugs($: EngineInterface): Promise<void> {
+  await appear($, 'Snowbear is on it. One bug at a time.', 0, { kind: 'trouble' })
+  await $.prompt.submit({ text: AXE_PROMPT, consent: "Pressed Help on Snowbear's axe visit" })
+}
 
 async function appear(
   $: EngineInterface,
@@ -614,12 +631,22 @@ export const register: Register = on => {
 
     const isGoodTurn = e.reason === 'answer' && tools >= rules.minTools && turnStrain <= rules.maxFailures
     const tally = { ...tallyFrom(await $.store.get(TALLY_KEY)) }
+    // When very many things go wrong, rarely, he brings the axe and offers to help.
+    const isAxe =
+      rules.axe > 0 &&
+      strain >= rules.troubleAt * 2 &&
+      quietFor >= rules.troubleGap * 60_000 &&
+      (tally.axeAt === 0 || now - tally.axeAt >= rules.axe * 86_400_000)
     // Around Christmas, once a day across sessions, a tray of cookies.
-    const isCookies = rules.festive >= 1 && isFestive(now) && tally.cookieDay !== dayOf(now)
+    const isCookies = !isAxe && rules.festive >= 1 && isFestive(now) && tally.cookieDay !== dayOf(now)
     // On New Year's Eve, once, confetti and a banner for the year to come.
-    const isNewYear = rules.festive >= 1 && isNewYearsEve(now) && tally.newYear !== newYearOf(now)
+    const isNewYear = !isAxe && rules.festive >= 1 && isNewYearsEve(now) && tally.newYear !== newYearOf(now)
     // Late at night, once a night across sessions, he brings cocoa; a celebration first, cocoa next turn.
-    const isCocoa = !isCookies && !isNewYear && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+    const isCocoa = !isAxe && !isCookies && !isNewYear && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+
+    if (isAxe) {
+      tally.axeAt = now
+    }
 
     if (isCookies) {
       tally.cookieDay = dayOf(now)
@@ -633,7 +660,7 @@ export const register: Register = on => {
       tally.cocoaNight = nightOf(now)
     }
 
-    if (isCocoa || isCookies || isNewYear) {
+    if (isAxe || isCocoa || isCookies || isNewYear) {
       await $.store.set(TALLY_KEY, tally)
     }
 
@@ -660,7 +687,12 @@ export const register: Register = on => {
 
     const facts = `ended "${e.reason}", ${tools} tool calls, ${failures} failed${isFedUp ? ', fed-up prompt' : ''}, strain ${num(strain)}, ${lastVisitAt === 0 ? 'no visit yet' : `${num(quietFor / 60_000)} min since his last visit`}`
 
-    if (isCookies) {
+    if (isAxe) {
+      note(now, `${facts}: very many things went wrong, he brings his axe`)
+      lastVisitAt = now
+      strain = strain / 2
+      await appear($, axeLine(pick), 0, { kind: 'trouble', axe: true })
+    } else if (isCookies) {
       // A ship he would have given waits for the next good turn.
       wasInTrouble = wasInTrouble || gift !== undefined
       note(now, `${facts}: it is nearly Christmas, he brings cookies`)
@@ -759,10 +791,13 @@ export const register: Register = on => {
         <Button key="cookie" label="Take one" onPress={() => appear($, pick(TAKEN), ANSWER_STAY_MS, { kind: 'moment', picture: 'cookie-taken' })} />
       ) : null
 
+    const help = here.axe === true ? <Button key="axe-help" label="Help" onPress={() => helpWithBugs($)} /> : null
+
     if (e.surface === 'terminal') {
       return (
         <Box>
           <Text>ʕ •ᴥ•ʔ {here.line} </Text>
+          {help}
           {treat}
           {show}
           {dismiss}
@@ -802,7 +837,9 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
-        {hat === 'santa' ? (
+        {here.axe === true ? (
+          <Svg key={`bear-${here.seq}`} source={withAxe(BEAR)} alt="Snowbear, a polar bear, holding an axe" width={73} height={56} />
+        ) : hat === 'santa' ? (
           <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat" width={56} height={63} />
         ) : hat === 'party' ? (
           <Svg key={`bear-${here.seq}`} source={withPartyHat(BEAR)} alt="Snowbear, a polar bear, in a party hat, with confetti" width={56} height={67} />
@@ -812,6 +849,7 @@ export const register: Register = on => {
         {pictures}
         {picture}
         <Text>{here.line} </Text>
+        {help}
         {treat}
         {show}
         {dismiss}

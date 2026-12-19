@@ -23,6 +23,7 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 
 - **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
 - **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship takes 18 sittings, so this is rare.
+- **The axe.** When very many things go wrong at once (twice the strain that brings his ordinary trouble visit), he comes holding his axe and offers to help, at most once every 150 days, so a couple of times a year at most. Pressing Help sends Claude a prompt, in his name, to take stock of every error in the session, find the root causes and fix them one at a time. `/snowbear set axe <days>` changes the gap; 0 means never.
 - **Christmas.** From December 22 to 26 (local date) he wears a Santa hat whenever he appears, and once a day the first turn to end brings him with a tray of cookies (sugar stars and gingerbread bears) and a Take one button.
 - **New Year's Eve.** On December 31, and the small hours after midnight, he wears a striped party hat with confetti falling around him. Once that night, the first turn to end brings him with a banner for the new year, bunting, streamers and confetti. After midnight his line says the new year has come. `/snowbear set festive 0` turns off the Christmas and New Year's things.
 
@@ -49,6 +50,7 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 | `hobby-gap` | 2880 | minutes at least between unprompted mentions of his hobbies, across all sessions |
 | `hobby-chance` | 0 | chance a good-turn visit also mentions a hobby, 0 to 1 |
 | `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
+| `axe` | 150 | days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never |
 | `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
