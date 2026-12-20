@@ -25,6 +25,7 @@ import {
   nightOf,
   tallyFrom,
 } from './moments'
+import { PATTED, patted } from './pat'
 import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
@@ -180,7 +181,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.15.1'
+const VERSION = '0.16.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -282,6 +283,20 @@ let seq = 0
 async function helpWithBugs($: EngineInterface): Promise<void> {
   await appear($, 'Snowbear is on it. One bug at a time.', 0, { kind: 'trouble' })
   await $.prompt.submit({ text: AXE_PROMPT, consent: "Pressed Help on Snowbear's axe visit" })
+}
+
+/** A pat on the head: he keeps what he was showing, says he liked it, and looks it. */
+async function patBear($: EngineInterface): Promise<void> {
+  const was = await read($, visit)
+  const { line: _line, seq: _seq, ...rest } = was ?? { line: '', seq: 0 }
+  await appear($, pick(PATTED), ANSWER_STAY_MS, { ...rest, kind: rest.kind ?? 'moment', patted: true })
+}
+
+/** The size he is drawn at: a quarter of his drawing's own, so hats and hands keep his scale. */
+function drawnSize(svg: string): { width: number; height: number } {
+  const size = /width="(\d+)" height="(\d+)"/.exec(svg)
+
+  return size === null ? { width: 60, height: 56 } : { width: Math.round(Number(size[1]) / 4), height: Math.round(Number(size[2]) / 4) }
 }
 
 async function appear(
@@ -796,7 +811,8 @@ export const register: Register = on => {
     if (e.surface === 'terminal') {
       return (
         <Box>
-          <Text>ʕ •ᴥ•ʔ {here.line} </Text>
+          <Text>{here.patted === true ? 'ʕ ˘ᴥ˘ʔ' : 'ʕ •ᴥ•ʔ'} {here.line} </Text>
+          <Button key="pat" label="Pat" onPress={() => patBear($)} />
           {help}
           {treat}
           {show}
@@ -809,6 +825,17 @@ export const register: Register = on => {
     const drawnAt = await $.clock.now()
     const isFestiveOn = (await loadRules($)).festive >= 1
     const hat = !isFestiveOn ? undefined : isFestive(drawnAt) ? 'santa' : isNewYearsEve(drawnAt) ? 'party' : undefined
+    const hatted = hat === 'santa' ? withHat(BEAR) : hat === 'party' ? withPartyHat(BEAR) : BEAR
+    const dressed =
+      here.axe === true && here.patted !== true
+        ? 'Snowbear, a polar bear, holding an axe'
+        : hat === 'santa'
+          ? 'Snowbear, a polar bear, in a Santa hat and reindeer antlers'
+          : hat === 'party'
+            ? 'Snowbear, a polar bear, in a party hat, with confetti'
+            : 'Snowbear, a polar bear'
+    const face = here.patted === true ? patted(hatted) : here.axe === true ? withAxe(BEAR) : hatted
+    const alt = here.patted === true ? `${dressed}, being patted on the head, eyes closed, happy` : dressed
     const pictures = (here.show ?? []).map(p => (
       <Box key={`${p.hobby}-${p.number}-${p.stage}`} flexDirection="column" alignItems="center">
         <Svg source={pictureOf(p)} alt={`${subject(p)}: ${caption(p)}`} width={84} height={70} />
@@ -837,15 +864,9 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
-        {here.axe === true ? (
-          <Svg key={`bear-${here.seq}`} source={withAxe(BEAR)} alt="Snowbear, a polar bear, holding an axe" width={73} height={56} />
-        ) : hat === 'santa' ? (
-          <Svg key={`bear-${here.seq}`} source={withHat(BEAR)} alt="Snowbear, a polar bear, in a Santa hat and reindeer antlers" width={56} height={66} />
-        ) : hat === 'party' ? (
-          <Svg key={`bear-${here.seq}`} source={withPartyHat(BEAR)} alt="Snowbear, a polar bear, in a party hat, with confetti" width={56} height={67} />
-        ) : (
-          <Svg key={`bear-${here.seq}`} source={BEAR} alt="Snowbear, a polar bear" width={60} height={56} />
-        )}
+        <Button key="pat" label="Pat Snowbear on the head" plain onPress={() => patBear($)}>
+          <Svg key={`bear-${here.seq}`} source={face} alt={alt} {...drawnSize(face)} />
+        </Button>
         {pictures}
         {picture}
         <Text>{here.line} </Text>
