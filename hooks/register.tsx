@@ -181,7 +181,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.16.0'
+const VERSION = '0.16.1'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -290,7 +290,16 @@ async function patBear($: EngineInterface): Promise<void> {
   const was = await read($, visit)
   const { line: _line, seq: _seq, ...rest } = was ?? { line: '', seq: 0 }
   await appear($, pick(PATTED), ANSWER_STAY_MS, { ...rest, kind: rest.kind ?? 'moment', patted: true })
+  const pattedSeq = seq
+
+  // The happy face lasts a moment; his line stays.
+  void $.clock.after(PAT_FACE_MS, () =>
+    update($, visit, now => (now !== null && now.seq === pattedSeq ? { ...now, patted: false } : now)),
+  )
 }
+
+/** How long his happy face lasts after a pat. */
+const PAT_FACE_MS = 2_000
 
 /** The size he is drawn at: a quarter of his drawing's own, so hats and hands keep his scale. */
 function drawnSize(svg: string): { width: number; height: number } {

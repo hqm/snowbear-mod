@@ -38,9 +38,17 @@ test('a click on his head is a pat, and he likes it', async ($, on) => {
   expect(PATTED).toContain((await ui.find({ type: 'Text', text: /Snowbear|Pat|Morale/ }))?.text.replace(/ ?$/, ''))
   // What he was showing stays: his hobby drawings are still there.
   expect((await ui.findAll({ type: 'Svg' })).length).toBe(before.length)
+  const said = (await ui.find({ type: 'Text', text: /Snowbear|Pat|Morale/ }))?.text
+
+  // Two seconds on, his face is back to normal; his line stays.
+  await clock.advance(1_900)
+  expect((await ui.findAll({ type: 'Svg' }))[0].props.alt).toMatch(/being patted/)
+  await clock.advance(200)
+  expect((await ui.findAll({ type: 'Svg' }))[0].props.alt).toBe('Snowbear, a polar bear')
+  expect((await ui.find({ type: 'Text', text: /Snowbear|Pat|Morale/ }))?.text).toBe(said)
 
   // After a while, the visit ends as an answer's does.
-  await clock.advance(91_000)
+  await clock.advance(89_000)
   expect(await ui.find({ type: 'Svg' })).toBeUndefined()
   await ui.unmount()
 })
