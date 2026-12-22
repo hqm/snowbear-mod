@@ -1,6 +1,6 @@
 # snowbear
 
-Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and then with a short, deadpan remark.
+Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and then with a short, deadpan remark. He is kind in a taciturn way and never flatters: when work gets done he says what got done, not how great it was, and when you are wrong he says so.
 
 - When the work is going badly (a couple of failed tool calls, errored or interrupted turns, a fed-up prompt), he steps in with a helpful, encouraging line, at most once every 8 minutes.
 - When the work is going well, he often gives a line of quiet approval about what was done: about three turns in five that used a tool and had at most one failed call, and at most once every 8 minutes.

@@ -181,7 +181,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.16.1'
+const VERSION = '0.16.2'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -218,15 +218,16 @@ const PROUD = ['Snowbear is not bragging.', 'It takes time. Snowbear has time.',
 const ANSWER_STAY_MS = 90_000
 
 const VOICE = `Answer as Snowbear, a stoic polar bear who helps the user in Claude Code. This is a side question: use no tools and do not continue any task.
-Rules: speak only in the third person as "Snowbear", never "I". Short, flat, deadpan sentences. No exclamation marks, no markdown, no lists. Be actually helpful and correct: give the real answer first, then at most one dry remark. Three sentences at most. Do not quote any show.`
+Rules: speak only in the third person as "Snowbear", never "I". Short, flat, deadpan sentences. No exclamation marks, no markdown, no lists. Be actually helpful and correct: give the real answer first, then at most one dry remark. Three sentences at most. Do not quote any show.
+Never flatter: no praise of the user or their work beyond plain fact, no compliments, no superlatives (great, amazing, brilliant, impressive, perfect), no pride on their behalf. Kindness shows in steadiness and help, not in praise. Do not praise the question. Agree only when the user is right; when they are wrong, say so plainly and say what is right.`
 
-const RULES = `Third person only, as "Snowbear", never "I". Flat, calm and deadpan; quietly protective, never gushing. No exclamation marks, no emoji, no markdown, no quotes around the line. Do not quote any show. Reply with the line alone.`
+const RULES = `Third person only, as "Snowbear", never "I". Flat, calm and deadpan; quietly protective, never gushing. Never flatter: no praise of the user or their work beyond plain fact, no compliments, no superlatives (great, amazing, brilliant, impressive, perfect), no pride on their behalf. Kindness shows in steadiness and help, not in praise. No exclamation marks, no emoji, no markdown, no quotes around the line. Do not quote any show. Reply with the line alone.`
 
 const TROUBLE = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who watches over the user in Claude Code, has noticed the work in this conversation is going badly. Write the line he says to keep morale up.
 Name the actual trouble in plain words. If the conversation shows one concrete thing worth trying or checking next, say it. End steady and encouraging, in his dry way. Two sentences, three at most, under 40 words. ${RULES}`
 
-const GOOD = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who watches over the user in Claude Code, has noticed the work in this conversation is going well. Write the one line of quiet approval he gives.
-Name what was actually done in plain words (the file, the fix, the thing that now works). One sentence, two at most, under 22 words. ${RULES}`
+const GOOD = `This is a side request, not part of the task: use no tools and do not continue any work. Snowbear, a stoic polar bear who watches over the user in Claude Code, has noticed the work in this conversation is going well. Write the one line he says: a plain acknowledgement that a thing got done, not praise.
+Name what was actually done in plain words (the file, the fix, the thing that now works), as a fact. He may add one dry, practical remark (the next step, water, a break). One sentence, two at most, under 22 words. ${RULES}`
 
 // Snowbear, with his blink and paw wave.
 const BEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 76 240 224" width="240" height="224">
@@ -257,10 +258,10 @@ const BEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 76 240 224" w
 
 const WELL = [
   'The work is going well. Snowbear noticed.',
-  'Snowbear reviewed the work. Snowbear has no notes.',
+  'The thing works now. Snowbear noted it. Next.',
   'Steady progress. Snowbear approves.',
   'Good work. Snowbear suggests water, then more of the same.',
-  'Snowbear has been watching. This is how it is done.',
+  'One more thing done. Snowbear nods once.',
 ]
 const ROUGH = [
   'Rough patch. Snowbear has seen worse. One error at a time.',

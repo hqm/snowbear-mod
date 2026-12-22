@@ -112,7 +112,7 @@ export function cookieLine(now: number, pick: (lines: readonly string[]) => stri
 }
 
 export const TAKEN = [
-  'Good choice. Snowbear made that one carefully.',
+  'Snowbear made that one carefully. It is a cookie.',
   'Snowbear saved the one with the most frosting. You found it.',
   'One cookie taken. Snowbear approves. The rest are also for you.',
 ]
