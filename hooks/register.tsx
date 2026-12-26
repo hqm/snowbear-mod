@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Visit } from '../types'
 import type { Hobbies, Hobby, Progress } from './hobbies'
+import { DAY_MS, EVERY_DAYS, REST_DAYS, tend } from './hobbies'
 import { giftLine, giftSvg, shipName, shipToGive } from './hobbies'
 import {
   AXE_PROMPT,
@@ -26,7 +27,7 @@ import {
   tallyFrom,
 } from './moments'
 import { PATTED, patted } from './pat'
-import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sit, sittingLine, standing, subject } from './hobbies'
+import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
@@ -55,12 +56,12 @@ type Rules = {
   stay: number
   /** Seconds he stays when things go badly (the line is longer); 0 is until the next prompt. */
   troubleStay: number
-  /** Minutes of quiet after a turn before he brings up his hobbies; 0 is never. */
+  /** Minutes of quiet after a turn before he gives a hobby update that is due; 0 is never. */
   lull: number
-  /** Minutes at least between two unprompted mentions of his hobbies, across all sessions. */
-  hobbyGap: number
-  /** Chance (0 to 1) that a good-turn visit also mentions a hobby (still held to `hobbyGap`). */
-  hobbyChance: number
+  /** Days, about, between hobby updates, across all sessions; each is give or take 15 percent. */
+  hobbyEvery: number
+  /** Days, about, he rests after finishing a ship before he starts a new juniper. */
+  hobbyRest: number
   /** Hour (local) from which he brings cocoa, once a night, when the person works late; 24 is never. */
   late: number
   /** 1: a Santa hat and cookies December 22 to 26, a party hat and confetti on New Year's Eve; 0: none. */
@@ -79,9 +80,9 @@ const DEFAULTS: Rules = {
   stay: 25,
   troubleStay: 45,
   lull: 15,
-  // About once every two days, in a lull: not more.
-  hobbyGap: 2880,
-  hobbyChance: 0,
+  // One update about every six weeks, one hobby at a time.
+  hobbyEvery: EVERY_DAYS,
+  hobbyRest: REST_DAYS,
   late: 23,
   festive: 1,
   axe: 150,
@@ -97,9 +98,9 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   maxFailures: { name: 'max-failures', min: 0, max: 100, help: 'failed tool calls a good turn may have' },
   stay: { name: 'stay', min: 0, max: 3600, help: 'seconds he stays after a good turn; 0 is until the next prompt' },
   troubleStay: { name: 'trouble-stay', min: 0, max: 3600, help: 'seconds he stays when work goes badly; 0 is until the next prompt' },
-  lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he brings up his hobbies; 0 is never' },
-  hobbyGap: { name: 'hobby-gap', min: 0, max: 20160, help: 'minutes at least between unprompted mentions of his hobbies, across all sessions' },
-  hobbyChance: { name: 'hobby-chance', min: 0, max: 1, help: 'chance a good-turn visit also mentions a hobby, 0 to 1' },
+  lull: { name: 'lull', min: 0, max: 1440, help: 'minutes of quiet after a turn before he gives a hobby update that is due; 0 is never' },
+  hobbyEvery: { name: 'hobby-every', min: 1, max: 365, help: 'days, about, between hobby updates, give or take 15 percent' },
+  hobbyRest: { name: 'hobby-rest', min: 0, max: 365, help: 'days, about, he rests after finishing a ship before starting a new juniper' },
   axe: { name: 'axe', min: 0, max: 3650, help: 'days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never' },
   festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none" },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
@@ -156,9 +157,11 @@ function describe(r: Rules): string {
       : `After a turn that goes well, Snowbear comes ${num(r.chance * 100)} times in 100. A good turn has at least ${num(r.minTools)} tool call${r.minTools === 1 ? '' : 's'} and at most ${num(r.maxFailures)} failed. He waits ${num(r.gap)} minutes between such visits.`
   const bad = `When work goes badly, Snowbear steps in at strain ${num(r.troubleAt)}. A failed tool call is 1, an errored turn 2, an interrupted turn 1, a fed-up prompt 1.5, and strain halves each turn. He waits ${num(r.troubleGap)} minutes between such visits.`
 
-  const lull = r.lull === 0 ? 'not after quiet spells' : `after ${num(r.lull)} quiet minutes`
-  const unprompted = r.hobbyChance === 0 ? lull : `${lull} and in ${num(r.hobbyChance * 100)} good-turn visits in 100`
-  const hobbies = `Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Unprompted, he brings them up ${unprompted}, at most once every ${num(r.hobbyGap)} minutes (${num(r.hobbyGap / 1440)} days) across all sessions. He also talks about them during small talk.`
+  const updates =
+    r.lull === 0
+      ? 'He gives no updates on them unprompted.'
+      : `Unprompted, he gives an update about once every ${num(r.hobbyEvery)} days, give or take a few, after ${num(r.lull)} quiet minutes.`
+  const hobbies = `Off work, Snowbear keeps a juniper bonsai and builds ships in bottles, one at a time: the juniper until it is grown, then a ship until it is finished, then about ${num(r.hobbyRest)} days of rest, then a new juniper. ${updates} He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
   const festive =
@@ -181,7 +184,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.16.2'
+const VERSION = '0.17.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -376,49 +379,36 @@ async function showHobbies($: EngineInterface, only?: Hobby): Promise<string> {
 }
 
 /**
- * A quiet spell after a turn: a sitting on a hobby, and maybe a word about it.
- * Resolves the time he came, or 0 when he stayed away.
+ * A quiet spell after a turn: when an update is due, the hobby he is on moves
+ * a stage and he says so. Resolves the time he came, or 0 when he stayed away.
  */
 async function lull($: EngineInterface, rules: Rules, strain: number): Promise<number> {
   const now = await $.clock.now()
-  let hobbies = await loadHobbies($)
-  let sat: Hobby | undefined
-
-  // Many idle sessions share one bear: one sitting per quiet spell, not one each.
-  if (now - hobbies.lastSittingAt >= rules.lull * 60_000) {
-    const done = sit(hobbies, now)
-    hobbies = done.hobbies
-    sat = done.hobby
-    await $.store.set(HOBBIES_KEY, hobbies)
-  }
-
+  const hobbies = await loadHobbies($)
   const here = await read($, visit)
   const blocks = [
+    now < hobbies.nextAt ? `his next hobby update is due in ${num((hobbies.nextAt - now) / DAY_MS)} days` : '',
     strain >= rules.troubleAt ? 'the work is in trouble' : '',
     here?.kind === 'trouble' ? 'his trouble line is still up' : '',
-    hobbies.lastMentionAt !== 0 && now - hobbies.lastMentionAt < rules.hobbyGap * 60_000
-      ? `he brought up a hobby less than ${num(rules.hobbyGap)} min ago`
-      : '',
   ].filter(b => b !== '')
-  const what = sat === undefined ? 'no sitting (another session had one)' : `a sitting on the ${sat === 'ship' ? 'ship' : 'juniper'}`
 
   if (blocks.length > 0) {
-    note(now, `quiet for ${num(rules.lull)} min: ${what}; he stays away (${blocks.join('; ')})`)
+    note(now, `quiet for ${num(rules.lull)} min: he stays away (${blocks.join('; ')})`)
 
     return 0
   }
 
-  const hobby = sat ?? hobbies.next
-  const p = progressOf(hobbies, hobby)
-  const said = sat === undefined ? `It is quiet. ${subject(p)}: ${caption(p)}. Snowbear can show it.` : sittingLine(p)
+  const { hobbies: tended, progress: p } = tend(hobbies, now, rules.hobbyEvery, rules.hobbyRest, Math.random())
+  await $.store.set(HOBBIES_KEY, tended)
   // The first time, and now and then after, he says what this is, so it is not taken for the work.
   const explains = !hasExplainedHobby || Math.random() < EXPLAIN_CHANCE
   hasExplainedHobby = true
-  const line = explains ? `${hobbyIntro(hobby)} ${said}` : said
-  note(now, `quiet for ${num(rules.lull)} min: ${what}; he comes to say so`)
-  await $.store.set(HOBBIES_KEY, { ...hobbies, lastMentionAt: now })
+  const said = sittingLine(p)
+  const line = explains ? `${hobbyIntro(p.hobby)} ${said}` : said
+  const next = tended.turn === 'rest' ? 'a rest' : tended.turn === 'ship' ? 'the ship' : 'the juniper'
+  note(now, `quiet for ${num(rules.lull)} min: an update on the ${p.hobby === 'ship' ? 'ship' : 'juniper'}, he comes to say so; next, ${next}, in ${num((tended.nextAt - now) / DAY_MS)} days`)
   // He waits for the person to come back.
-  await appear($, line, 0, { kind: 'hobby', offer: [hobby] })
+  await appear($, line, 0, { kind: 'hobby', offer: [p.hobby] })
 
   return now
 }
@@ -586,7 +576,9 @@ export const register: Register = on => {
     }
 
     await appear($, 'Snowbear is thinking.', ANSWER_STAY_MS)
-    const hobbies = standing(bothOf(await loadHobbies($)))
+    const kept = await loadHobbies($)
+    const doing = kept.turn === 'rest' ? 'resting his paws between a finished ship and a new juniper' : kept.turn === 'ship' ? 'working on the ship' : 'tending the juniper'
+    const hobbies = `${standing(bothOf(kept))} He works on one at a time; right now he is ${doing}.`
     const prompt = `${VOICE}\n\nIf asked when or how often Snowbear appears, these are his real rules, to be put in his voice: ${describe(current)} ${HOW_TO_CHANGE}\n\nOff work, Snowbear builds ships in bottles with long tweezers and keeps a juniper bonsai; both take skill and patience. Where they stand now: ${hobbies} If the user makes small talk or asks about his hobbies or his day, he talks about these, plainly, and may offer /snowbear hobby to see them.\n\nThe user asks Snowbear: ${question}`
     // A fork knows this conversation, so Snowbear can answer about the work; a
     // new session has nothing to fork, and a small model answers alone.
@@ -696,7 +688,7 @@ export const register: Register = on => {
 
     // Small talk is the person's choice: he joins in at most every half hour.
     const smallTalkQuiet = lastHobbyAt === 0 || now - lastHobbyAt >= SMALL_TALK_GAP_MS
-    // When the turn has ended and nobody writes for a while, he works on a hobby, and may say so.
+    // When the turn has ended and nobody writes for a while, he gives a hobby update, if one is due.
     lullTimer?.cancel()
     lullTimer =
       rules.lull === 0
@@ -767,23 +759,8 @@ export const register: Register = on => {
         note(now, `${facts}: a good turn, but the dice said no (rolled ${num(roll)}, needs under ${num(rules.chance)})`)
       } else {
         lastVisitAt = now
-        const hobbyRoll = Math.random()
-
-        const hobbies = rules.hobbyChance > 0 ? await loadHobbies($) : undefined
-
-        if (hobbies !== undefined && hobbyRoll < rules.hobbyChance && now - hobbies.lastMentionAt >= rules.hobbyGap * 60_000) {
-          // Where hobby-chance is set, he mentions a hobby on the way out, held to the same gap.
-          const p = progressOf(hobbies, hobbyRoll < rules.hobbyChance / 2 ? 'ship' : 'tree')
-          note(now, `${facts}: a good turn, he comes, and mentions his ${p.hobby === 'ship' ? 'ship' : 'juniper'}`)
-          await $.store.set(HOBBIES_KEY, { ...hobbies, lastMentionAt: now })
-          remark($, GOOD, pick(WELL), rules.stay * 1000, 'good', {
-            line: `Off the clock: ${subject(p).toLowerCase()}, ${caption(p)}.`,
-            offer: [p.hobby],
-          })
-        } else {
-          note(now, `${facts}: a good turn, he comes`)
-          remark($, GOOD, pick(WELL), rules.stay * 1000, 'good')
-        }
+        note(now, `${facts}: a good turn, he comes`)
+        remark($, GOOD, pick(WELL), rules.stay * 1000, 'good')
       }
     }
 

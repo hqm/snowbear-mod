@@ -1,21 +1,28 @@
 /**
  * Snowbear's two hobbies, off work: ships in bottles and a juniper bonsai.
- * Each grows by sittings, kept in the mod's store so they carry on across
- * sessions; every few sittings one of them reaches its next stage.
+ * He keeps to one at a time: the juniper, a stage every six weeks or so, until
+ * it is grown; then a ship, the same way, until it is finished; then a month's
+ * rest, and a new juniper. Kept in the mod's store, so it carries on across
+ * sessions.
  */
 
 export type Hobby = 'ship' | 'tree'
 
+/** What he is on: the juniper, a ship, or a rest between the two. */
+export type Turn = Hobby | 'rest'
+
 export type Hobbies = {
   /** Sittings spent on ships, all of them. */
   ship: number
-  /** Sittings spent on the juniper. */
+  /** Sittings spent on junipers, all of them. */
   tree: number
-  /** The hobby the next sitting goes to: he takes turns. */
-  next: Hobby
-  /** When the last sitting was, so many idle sessions do not each count one. */
-  lastSittingAt: number
-  /** When he last brought them up unprompted, in any session: they share the gap. */
+  /** The one he is working on now. */
+  turn: Turn
+  /** Whether he has not yet said where the one he is on stands. */
+  fresh: boolean
+  /** When his next update is due, in any session; 0 is at the next quiet spell. */
+  nextAt: number
+  /** When he last brought them up unprompted, in any session. */
   lastMentionAt: number
   /** The finished ships he gave the person, each named for what they got through. */
   shelf: Gift[]
@@ -26,9 +33,13 @@ export type Gift = { number: number; name: string; at: number }
 /** Where a hobby stands: its stage (0 to 5) and, for ships, which ship. */
 export type Progress = { hobby: Hobby; stage: number; number: number }
 
-export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, next: 'tree', lastSittingAt: 0, lastMentionAt: 0, shelf: [] }
+export const NO_HOBBIES: Hobbies = { ship: 0, tree: 0, turn: 'tree', fresh: true, nextAt: 0, lastMentionAt: 0, shelf: [] }
 export const SITTINGS_PER_STAGE = 3
 export const STAGES = 6
+export const DAY_MS = 86_400_000
+/** Days between updates, and the rest after a ship, unless the rules say otherwise. */
+export const EVERY_DAYS = 42
+export const REST_DAYS = 30
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -40,13 +51,20 @@ export function hobbiesFrom(kept: unknown): Hobbies {
 
   const k = kept as Record<string, unknown>
   const time = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  const isTurn = k.turn === 'tree' || k.turn === 'ship' || k.turn === 'rest'
+  // Before 0.17 the juniper grew for good past its last stage: the first one stops there.
+  const tree = isTurn ? count(k.tree) : Math.min(count(k.tree), (STAGES - 1) * SITTINGS_PER_STAGE)
+  const lastMentionAt = time(k.lastMentionAt)
+  const isGrown = Math.floor(tree / SITTINGS_PER_STAGE) >= STAGES - 1
 
   return {
     ship: count(k.ship),
-    tree: count(k.tree),
-    next: k.next === 'ship' ? 'ship' : 'tree',
-    lastSittingAt: time(k.lastSittingAt),
-    lastMentionAt: time(k.lastMentionAt),
+    tree,
+    turn: isTurn ? (k.turn as Turn) : isGrown ? 'ship' : 'tree',
+    fresh: isTurn ? k.fresh === true : true,
+    // From an older version: the next update comes six weeks after his last mention.
+    nextAt: isTurn ? time(k.nextAt) : lastMentionAt === 0 ? 0 : lastMentionAt + EVERY_DAYS * DAY_MS,
+    lastMentionAt,
     shelf: Array.isArray(k.shelf)
       ? k.shelf.flatMap((g: unknown) => {
           const gift = g !== null && typeof g === 'object' ? (g as Record<string, unknown>) : {}
@@ -86,22 +104,38 @@ export function shipName(reply: string, fallback: (names: readonly string[]) => 
 export const giftLine = (number: number, name: string): string =>
   `Snowbear finished ship number ${number}. It is yours. He named it ${name}, for what you just got through.`
 
+/** Where a hobby stands. A finished ship, or a grown juniper, stays at its last stage until the next is begun. */
 export function progressOf(h: Hobbies, hobby: Hobby): Progress {
   const steps = Math.floor(h[hobby] / SITTINGS_PER_STAGE)
 
-  // A finished ship goes on the shelf and the next one is started; the juniper keeps growing.
-  return hobby === 'ship'
-    ? { hobby, stage: steps % STAGES, number: Math.floor(steps / STAGES) + 1 }
-    : { hobby, stage: Math.min(STAGES - 1, steps), number: 1 }
+  return { hobby, stage: steps % STAGES, number: Math.floor(steps / STAGES) + 1 }
 }
 
-/** One sitting on the hobby whose turn it is. */
-export function sit(h: Hobbies, now: number): { hobbies: Hobbies; hobby: Hobby } {
-  const hobby = h.next
+/** `days`, give or take 15 percent, by `roll` (0 to 1). */
+export const jittered = (days: number, roll: number): number => days * DAY_MS * (0.85 + 0.3 * roll)
+
+/**
+ * One update, due now: the one he is on moves a stage (or, the first time,
+ * he says where it stands), and when it is done he moves on to the next.
+ */
+export function tend(h: Hobbies, now: number, everyDays: number, restDays: number, roll: number): { hobbies: Hobbies; progress: Progress } {
+  const hobby: Hobby = h.turn === 'rest' ? 'tree' : h.turn
+  const fresh = h.turn === 'rest' || h.fresh
+  const isDone = progressOf(h, hobby).stage === STAGES - 1
+  const steps = Math.floor(h[hobby] / SITTINGS_PER_STAGE)
+  const tended: Hobbies = { ...h, [hobby]: fresh && !isDone ? h[hobby] : (steps + 1) * SITTINGS_PER_STAGE }
+  const progress = progressOf(tended, hobby)
+  const turn: Turn = progress.stage < STAGES - 1 ? hobby : hobby === 'tree' ? 'ship' : 'rest'
 
   return {
-    hobby,
-    hobbies: { ...h, [hobby]: h[hobby] + 1, next: hobby === 'ship' ? 'tree' : 'ship', lastSittingAt: now },
+    progress,
+    hobbies: {
+      ...tended,
+      turn,
+      fresh: turn !== hobby,
+      nextAt: now + jittered(turn === 'rest' ? restDays : everyDays, roll),
+      lastMentionAt: now,
+    },
   }
 }
 
@@ -112,8 +146,9 @@ const CAPTION: Record<Hobby, readonly string[]> = {
 
 export const caption = (p: Progress): string => CAPTION[p.hobby][p.stage] ?? ''
 
-/** "Ship number 2" or "The juniper". */
-export const subject = (p: Progress): string => (p.hobby === 'ship' ? `Ship number ${p.number}` : 'The juniper')
+/** "Ship number 2", "The juniper" or "Juniper number 2". */
+export const subject = (p: Progress): string =>
+  p.hobby === 'ship' ? `Ship number ${p.number}` : p.number === 1 ? 'The juniper' : `Juniper number ${p.number}`
 
 /** What he did in a quiet sitting, the stage it brought. */
 export function sittingLine(p: Progress): string {
@@ -124,17 +159,19 @@ export function sittingLine(p: Progress): string {
       'Snowbear hinged the masts so they fold flat. Everything must fit through the neck of the bottle.',
       'Snowbear threaded the rigging. Forty knots. Snowbear did not count out loud.',
       'The ship is in the bottle. The masts are still down. Snowbear is waiting for a calm moment.',
-      `Snowbear pulled the thread. The masts went up. Ship number ${p.number} is finished. Snowbear is keeping it for the right day.`,
+      `Snowbear pulled the thread. The masts went up. Ship number ${p.number} is finished. Snowbear is keeping it for the right day. Now his paws rest for a while.`,
     ][p.stage] ?? 'Snowbear worked on the ship.'
   }
 
   return [
-    'Snowbear potted a juniper cutting. It does not look like much yet. It will.',
+    p.number === 1
+      ? 'Snowbear potted a juniper cutting. It does not look like much yet. It will.'
+      : 'Snowbear potted a new juniper cutting. The old one is on the windowsill. It is doing fine.',
     'Snowbear put the first copper wire on the juniper. Gently. The tree did not object.',
     'The juniper trunk has its bend now. Snowbear is pleased. Quietly.',
     'Snowbear pinched new growth on the juniper. The pads are forming. Patience is working.',
     'The juniper has a full canopy. Snowbear trimmed three needles. Only three.',
-    'Snowbear trimmed one branch of the juniper. Only one. The tree will say what it needs next.',
+    'Snowbear laid moss under the juniper. It is a tree now. Next, Snowbear starts a ship.',
   ][p.stage] ?? 'Snowbear tended the juniper.'
 }
 

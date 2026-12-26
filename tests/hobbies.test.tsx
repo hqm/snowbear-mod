@@ -1,7 +1,7 @@
 // @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { hobbiesFrom, progressOf, shipSvg, sit, treeSvg } from '../hooks/hobbies'
+import { DAY_MS, hobbiesFrom, progressOf, shipSvg, tend, treeSvg } from '../hooks/hobbies'
 
 const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as const
 
@@ -22,18 +22,33 @@ function engine(on, kept: Record<string, unknown>) {
   on('model.fork', () => ({ value: { isAnswered: true, text: 'Snowbear saw the listing. Tidy.' } }))
 }
 
-test('hobbies grow by sittings, a ship at a time, the juniper for good', () => {
+test('one hobby at a time: the juniper until grown, then a ship until finished, then a rest, then a new juniper', () => {
   let h = hobbiesFrom(undefined)
-  expect(progressOf(h, 'ship')).toEqual({ hobby: 'ship', stage: 0, number: 1 })
+  let now = 0
+  const said: string[] = []
+  const gaps: number[] = []
 
-  for (let i = 0; i < 2 * 21; i += 1) {
-    h = sit(h, i).hobbies
+  for (let i = 0; i < 13; i += 1) {
+    const done = tend(h, now, 42, 30, i % 2 === 0 ? 0 : 1)
+    said.push(`${done.progress.hobby}${done.progress.number}:${done.progress.stage}`)
+    gaps.push((done.hobbies.nextAt - now) / DAY_MS)
+    h = done.hobbies
+    now = h.nextAt
   }
 
-  // 21 sittings each: the first ship done and the second at its stage 1; the juniper at its last.
-  expect(progressOf(h, 'ship')).toEqual({ hobby: 'ship', stage: 1, number: 2 })
-  expect(progressOf(h, 'tree').stage).toBe(5)
-  expect(hobbiesFrom({ ship: 'x', tree: -3, next: 'boat' })).toMatchObject({ ship: 0, tree: 0, next: 'tree' })
+  expect(said).toEqual([
+    'tree1:0', 'tree1:1', 'tree1:2', 'tree1:3', 'tree1:4', 'tree1:5',
+    'ship1:0', 'ship1:1', 'ship1:2', 'ship1:3', 'ship1:4', 'ship1:5',
+    'tree2:0',
+  ])
+  // About six weeks between updates, give or take; about a month's rest after the ship.
+  expect(gaps.every((d, i) => (i === 11 ? d >= 25.5 && d <= 34.5 : d >= 35.7 && d <= 48.3))).toBe(true)
+  expect(new Set(gaps.map(d => Math.round(d))).size).toBeGreaterThan(1)
+  expect(progressOf(h, 'ship')).toEqual({ hobby: 'ship', stage: 5, number: 1 })
+
+  // From an older version: a juniper grown past its last stage stays the first, and the ship is next.
+  expect(hobbiesFrom({ ship: 7, tree: 40, next: 'tree', lastMentionAt: 5 })).toMatchObject({ ship: 7, tree: 15, turn: 'ship', fresh: true, nextAt: 5 + 42 * DAY_MS })
+  expect(hobbiesFrom({ ship: 'x', tree: -3, turn: 'boat' })).toMatchObject({ ship: 0, tree: 0, turn: 'tree', nextAt: 0 })
 
   const pictures = [0, 1, 2, 3, 4, 5].flatMap(s => [shipSvg(s), treeSvg(s)])
   expect(new Set(pictures).size).toBe(12)
@@ -56,7 +71,7 @@ test('after a quiet spell he works on a hobby, offers to show it, and shows it',
   await early.unmount()
 
   await clock.advance(2 * 60_000)
-  expect(kept.hobbies).toMatchObject({ tree: 1, ship: 0, next: 'ship' })
+  expect(kept.hobbies).toMatchObject({ tree: 0, ship: 0, turn: 'tree', fresh: false })
   const ui = await $.ui.mount(ABOVE)
   const said = (await ui.find({ type: 'Text', text: /Snowbear/ }))?.text
   // The first quiet-spell mention says what this is: his hobby, for when things are not busy.
@@ -74,10 +89,10 @@ test('after a quiet spell he works on a hobby, offers to show it, and shows it',
   await gone.unmount()
 
   const why = await $.command.run({ command: 'snowbear', args: 'why' })
-  expect(why.text).toMatch(/quiet for 15 min: a sitting on the juniper; he comes to say so/)
+  expect(why.text).toMatch(/quiet for 15 min: an update on the juniper, he comes to say so; next, the juniper, in \d+(\.\d+)? days/)
 })
 
-test('unprompted, he brings up his hobbies about once every two days, across sessions', async ($, on) => {
+test('unprompted, he gives an update about once every six weeks, across sessions', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
   const kept: Record<string, unknown> = { rules: { late: 24, chance: 0 } }
   engine(on, kept)
@@ -93,22 +108,22 @@ test('unprompted, he brings up his hobbies about once every two days, across ses
   }
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  expect(await quietTurn(1)).toMatch(/hobby/)
+  expect(await quietTurn(1)).toMatch(/juniper cutting/)
 
-  // Lulls an hour apart: he keeps working on them, quietly, and says nothing.
-  for (let n = 2; n <= 4; n += 1) {
-    await clock.advance(60 * 60_000)
+  // Quiet spells over the next month: he says nothing, and the juniper does not move.
+  for (let n = 2; n <= 5; n += 1) {
+    await clock.advance(7 * DAY_MS)
     expect(await quietTurn(n)).toBeUndefined()
   }
 
-  expect((kept.hobbies as { tree: number; ship: number }).tree + (kept.hobbies as { ship: number }).ship).toBe(4)
-
-  // Two days on, the next lull brings him back.
-  await clock.advance(45 * 60 * 60_000)
-  expect(await quietTurn(5)).toMatch(/Snowbear/)
-
+  expect(kept.hobbies).toMatchObject({ tree: 0, ship: 0, turn: 'tree' })
   const why = await $.command.run({ command: 'snowbear', args: 'why' })
-  expect(why.text).toMatch(/he stays away \(he brought up a hobby less than 2880 min ago\)/)
+  expect(why.text).toMatch(/he stays away \(his next hobby update is due in \d+(\.\d+)? days\)/)
+
+  // Seven weeks on, the next quiet spell brings the juniper's next stage, and only the juniper's.
+  await clock.advance(21 * DAY_MS)
+  expect(await quietTurn(6)).toMatch(/first copper wire on the juniper/)
+  expect(kept.hobbies).toMatchObject({ tree: 3, ship: 0, turn: 'tree' })
 })
 
 test('a prompt before the quiet spell ends stops it', async ($, on) => {
@@ -147,23 +162,5 @@ test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, 
   expect(shown.text).toMatch(/Ship number 1: in the bottle, masts down\. The juniper: trunk bent\./)
 
   const rules = await $.command.run({ command: 'snowbear', args: 'rules' })
-  expect(rules.text).toMatch(/Unprompted, he brings them up after 15 quiet minutes, at most once every 2880 minutes \(2 days\) across all sessions\./)
-})
-
-test('now and then a good-turn visit mentions a hobby', async ($, on) => {
-  const clock = mock.clock(on, { now: 1_000_000_000 })
-  const kept: Record<string, unknown> = { rules: { late: 24, chance: 1, gap: 0, hobbyChance: 1 }, hobbies: { ship: 9 } }
-  engine(on, kept)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.prompt.submit({ text: 'list the files', wait: false, origin: { kind: 'composer' } })
-  await $.tool.call({ tool: 'Bash', command: 'ls' })
-  await $.turn.complete({ answer: 'Done.', durationMs: 10, isAborted: false, turnId: 't1', reason: 'answer' })
-  await clock.advance(10)
-
-  const ui = await $.ui.mount(ABOVE)
-  const said = (await ui.find({ type: 'Text', text: /Snowbear/ }))?.text
-  expect(said).toMatch(/^Snowbear saw the listing\. Tidy\. Off the clock: (ship number 1, rigging threaded|the juniper, a cutting in a pot)\. ?$/)
-  expect(await ui.find({ type: 'Button', key: 'show' })).toBeDefined()
-  await ui.unmount()
+  expect(rules.text).toMatch(/one at a time: the juniper until it is grown, then a ship until it is finished, then about 30 days of rest, then a new juniper\. Unprompted, he gives an update about once every 42 days, give or take a few, after 15 quiet minutes\./)
 })

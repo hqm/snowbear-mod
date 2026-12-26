@@ -10,19 +10,19 @@ Snowbear is a stoic polar bear who pops up above the Claude Code prompt now and 
 
 ## His hobbies
 
-Off work, Snowbear builds ships in bottles and keeps a juniper bonsai. Both take skill and patience, and both grow slowly across sessions: every quiet spell is one sitting, he alternates between them, and three sittings take one to its next stage (six stages each). A finished ship goes on the shelf and the next one is started.
+Off work, Snowbear keeps a juniper bonsai and builds ships in bottles. Both take skill and patience, and he works on one at a time, slowly, across sessions. Each has six stages. He tends the juniper until it is grown, then builds a ship until it is finished. Then he rests for about a month and starts a new juniper (the old one goes on the windowsill). He gives an update about once every six weeks, give or take 15 percent, so a full round takes well over a year.
 
-- After 15 quiet minutes following a turn, he does a sitting and says what he did, then stays until the next prompt. The first time in a session, and now and then after, he says it is his hobby, for when things are not busy, so it is not taken for the work.
+- When an update is due, the first quiet spell (15 minutes after a turn) brings him. The hobby he is on moves a stage and he says what he did, then stays until the next prompt. The first time in a session, and now and then after, he says it is his hobby, for when things are not busy, so it is not taken for the work.
 - When a prompt is small talk ("how was your weekend") and the turn used no tools, he brings up both hobbies.
 - Each mention has a button to see it: a small drawing of the ship or the tree as it stands now.
 - `/snowbear hobby` shows both, and `/snowbear ship` or `/snowbear tree` shows one. Ask him about them with `/snowbear <question>`.
 
-Unprompted, he brings them up only in a lull, and at most once every 2 days across all sessions. The time of his last mention is kept in the mod's store, so app restarts do not reset it. In between he keeps working on them quietly. Small talk is your choice, so there he joins in whenever it has been half an hour. He never brings them up while the work is going badly. To also have good-turn visits mention them now and then, set `hobby-chance` (for example 0.2); those are held to the same 2-day gap.
+Unprompted, he brings them up only for a due update, and only in a lull. When the next update is due is kept in the mod's store and shared by all sessions, so app restarts do not reset it. Nothing moves in between. Small talk is your choice, so there he joins in whenever it has been half an hour. He never gives an update while the work is going badly; it waits for the next quiet spell. `hobby-every` sets the days between updates and `hobby-rest` the rest after a ship.
 
 ## Small kindnesses
 
 - **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
-- **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship takes 18 sittings, so this is rare.
+- **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship comes about once a year and a half, so this is rare.
 - **Pat him.** Click his drawing whenever he is up and you pat him on the head: his eyes close, he smiles and blushes, a hand pats his head and two hearts rise for two seconds, then he is himself again. He says something like "Snowbear accepts the pat." Whatever he was showing stays. In the terminal, a Pat button does the same.
 - **The axe.** When very many things go wrong at once (twice the strain that brings his ordinary trouble visit), he comes holding his axe and offers to help, at most once every 150 days, so a couple of times a year at most. Pressing Help sends Claude a prompt, in his name, to take stock of every error in the session, find the root causes and fix them one at a time. `/snowbear set axe <days>` changes the gap; 0 means never.
 - **Christmas.** From December 22 to 26 (local date) he wears a Santa hat and costume reindeer antlers whenever he appears, and once a day the first turn to end brings him with a tray of cookies (sugar stars and gingerbread bears) and a Take one button.
@@ -47,9 +47,9 @@ Unprompted, he brings them up only in a lull, and at most once every 2 days acro
 | `max-failures` | 1 | failed tool calls a good turn may have |
 | `stay` | 25 | seconds he stays after a good turn; 0 is until the next prompt |
 | `trouble-stay` | 45 | seconds he stays when work goes badly; 0 is until the next prompt |
-| `lull` | 15 | minutes of quiet after a turn before he brings up his hobbies; 0 is never |
-| `hobby-gap` | 2880 | minutes at least between unprompted mentions of his hobbies, across all sessions |
-| `hobby-chance` | 0 | chance a good-turn visit also mentions a hobby, 0 to 1 |
+| `lull` | 15 | minutes of quiet after a turn before he gives a hobby update that is due; 0 is never |
+| `hobby-every` | 42 | days, about, between hobby updates, give or take 15 percent |
+| `hobby-rest` | 30 | days, about, he rests after finishing a ship before starting a new juniper |
 | `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
 | `axe` | 150 | days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never |
 | `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none |
