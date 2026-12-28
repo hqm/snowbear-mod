@@ -181,6 +181,29 @@ export const hobbyIntro = (hobby: Hobby): string =>
     ? "Ships in bottles are Snowbear's hobby. He works on them when things are not busy."
     : "The juniper bonsai is Snowbear's hobby. He tends it when things are not busy."
 
+/**
+ * The one hobby he is on, in a sentence, and its picture. While he rests, the
+ * ship he just finished; when the one he is on is done and the next not begun,
+ * what comes next, with no picture yet.
+ */
+export function onNow(h: Hobbies): { hobby: Hobby; text: string; show: Progress[] } {
+  if (h.turn === 'rest') {
+    const p = progressOf(h, 'ship')
+
+    return { hobby: 'ship', text: `Snowbear is resting his paws. ${subject(p)}: ${caption(p)}.`, show: [p] }
+  }
+
+  const p = progressOf(h, h.turn)
+
+  if (p.stage === STAGES - 1) {
+    const next = subject({ ...p, stage: 0, number: p.number + 1 })
+
+    return { hobby: h.turn, text: `${next} is next. Snowbear has not started it yet.`, show: [] }
+  }
+
+  return { hobby: h.turn, text: `${subject(p)}: ${caption(p)}.`, show: [p] }
+}
+
 /** Both hobbies as they stand, as one sentence each. */
 export const standing = (ps: readonly Progress[]): string =>
   ps.map(p => `${subject(p)}: ${caption(p)}.`).join(' ')

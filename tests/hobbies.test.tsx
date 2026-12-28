@@ -1,7 +1,7 @@
 // @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { DAY_MS, hobbiesFrom, progressOf, shipSvg, tend, treeSvg } from '../hooks/hobbies'
+import { DAY_MS, hobbiesFrom, onNow, progressOf, shipSvg, tend, treeSvg } from '../hooks/hobbies'
 
 const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as const
 
@@ -139,7 +139,7 @@ test('a prompt before the quiet spell ends stops it', async ($, on) => {
   expect(kept.hobbies).toBeUndefined()
 })
 
-test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, on) => {
+test('small talk brings up the hobby he is on; /snowbear hobby shows only that one', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000_000 })
   const kept: Record<string, unknown> = { rules: { late: 24, chance: 0 }, hobbies: { ship: 13, tree: 7 } }
   engine(on, kept)
@@ -152,15 +152,35 @@ test('small talk brings up both hobbies; /snowbear hobby shows them', async ($, 
   const ui = await $.ui.mount(ABOVE)
   const said = (await ui.find({ type: 'Text', text: /Snowbear/ }))?.text
   expect(said).toMatch(/ships in bottles/)
-  expect(said).toMatch(/Ship number 1: in the bottle, masts down\./)
   expect(said).toMatch(/The juniper: trunk bent\./)
+  expect(said).not.toMatch(/Ship number/)
   await ui.press({ key: 'show' })
-  expect(await ui.findAll({ type: 'Svg' })).toHaveLength(3)
+  expect(await ui.findAll({ type: 'Svg' })).toHaveLength(2)
   await ui.unmount()
 
   const shown = await $.command.run({ command: 'snowbear', args: 'hobby' })
-  expect(shown.text).toMatch(/Ship number 1: in the bottle, masts down\. The juniper: trunk bent\./)
+  expect(shown.text).toMatch(/^The juniper: trunk bent\./)
+  expect(shown.text).not.toMatch(/Ship number/)
+
+  // /snowbear ship still shows the ship, when asked by name.
+  const ship = await $.command.run({ command: 'snowbear', args: 'ship' })
+  expect(ship.text).toMatch(/^Ship number 1: in the bottle, masts down\./)
 
   const rules = await $.command.run({ command: 'snowbear', args: 'rules' })
   expect(rules.text).toMatch(/one at a time: the juniper until it is grown, then a ship until it is finished, then about 30 days of rest, then a new juniper\. Unprompted, he gives an update about once every 42 days, give or take a few, after 15 quiet minutes\./)
+})
+
+test('onNow: only the hobby he is on; a finished ship while he rests; nothing drawn before the next is begun', () => {
+  const tree = onNow(hobbiesFrom({ ship: 3, tree: 7, turn: 'tree' }))
+  expect(tree.text).toBe('The juniper: trunk bent.')
+  expect(tree.show.map(p => p.hobby)).toEqual(['tree'])
+
+  const resting = onNow(hobbiesFrom({ ship: 15, tree: 15, turn: 'rest' }))
+  expect(resting.text).toBe('Snowbear is resting his paws. Ship number 1: masts raised, finished.')
+  expect(resting.show).toHaveLength(1)
+
+  // Juniper 2 grown, ship 1 finished, ship 2 not begun.
+  const next = onNow(hobbiesFrom({ ship: 15, tree: 33, turn: 'ship', fresh: true }))
+  expect(next.text).toBe('Ship number 2 is next. Snowbear has not started it yet.')
+  expect(next.show).toEqual([])
 })

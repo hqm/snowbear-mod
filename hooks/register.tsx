@@ -27,7 +27,7 @@ import {
   tallyFrom,
 } from './moments'
 import { PATTED, patted } from './pat'
-import { caption, hobbiesFrom, hobbyIntro, pictureOf, progressOf, sittingLine, standing, subject } from './hobbies'
+import { caption, hobbiesFrom, hobbyIntro, onNow, pictureOf, progressOf, sittingLine, standing, subject } from './hobbies'
 
 const visit = atom({ plugin: 'snowbear', key: 'visit' } as const, null)
 
@@ -180,7 +180,7 @@ function describe(r: Rules): string {
 const settingsList = (r: Rules): string =>
   RULE_KEYS.map(k => `${RULE_SPECS[k].name} = ${num(r[k])} (${RULE_SPECS[k].help})`).join('; ')
 
-const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows his ship and his juniper. /snowbear shelf shows the ships he gave you.`
+const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /snowbear more, /snowbear less, /snowbear reset. To have him stay until the next prompt: /snowbear set stay 0 and /snowbear set trouble-stay 0. Or ask Claude to change Snowbear's rules. /snowbear why says what he decided after the last turns. /snowbear hobby shows the one hobby he is on. /snowbear shelf shows the ships he gave you.`
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
@@ -212,7 +212,6 @@ const SMALL_TALK =
 /** His hobbies are kept here, shared by every session. */
 const HOBBIES_KEY = 'hobbies'
 const loadHobbies = async ($: EngineInterface): Promise<Hobbies> => hobbiesFrom(await $.store.get(HOBBIES_KEY))
-const bothOf = (h: Hobbies): Progress[] => [progressOf(h, 'ship'), progressOf(h, 'tree')]
 const SMALL_TALK_GAP_MS = 30 * 60_000
 /** The night he last brought cocoa and the days of his holiday visits, shared by every session. */
 const TALLY_KEY = 'tally'
@@ -369,10 +368,13 @@ function giveShip($: EngineInterface, number: number): void {
   })
 }
 
-/** He shows his hobbies, as they stand now. */
+/** He shows the hobby he is on, or the one asked for, as it stands now. */
 async function showHobbies($: EngineInterface, only?: Hobby): Promise<string> {
-  const shown = bothOf(await loadHobbies($)).filter(p => only === undefined || p.hobby === only)
-  const line = `${standing(shown)} ${pick(PROUD)}`
+  const hobbies = await loadHobbies($)
+  const onIt = onNow(hobbies)
+  const shown = only === undefined ? onIt.show : [progressOf(hobbies, only)]
+  const said = only === undefined ? onIt.text : standing(shown)
+  const line = shown.length === 0 ? said : `${said} ${pick(PROUD)}`
   await appear($, line, ANSWER_STAY_MS, { kind: 'hobby', show: shown })
 
   return line
@@ -578,7 +580,7 @@ export const register: Register = on => {
     await appear($, 'Snowbear is thinking.', ANSWER_STAY_MS)
     const kept = await loadHobbies($)
     const doing = kept.turn === 'rest' ? 'resting his paws between a finished ship and a new juniper' : kept.turn === 'ship' ? 'working on the ship' : 'tending the juniper'
-    const hobbies = `${standing(bothOf(kept))} He works on one at a time; right now he is ${doing}.`
+    const hobbies = `${onNow(kept).text} He works on one at a time; right now he is ${doing}.`
     const prompt = `${VOICE}\n\nIf asked when or how often Snowbear appears, these are his real rules, to be put in his voice: ${describe(current)} ${HOW_TO_CHANGE}\n\nOff work, Snowbear builds ships in bottles with long tweezers and keeps a juniper bonsai; both take skill and patience. Where they stand now: ${hobbies} If the user makes small talk or asks about his hobbies or his day, he talks about these, plainly, and may offer /snowbear hobby to see them.\n\nThe user asks Snowbear: ${question}`
     // A fork knows this conversation, so Snowbear can answer about the work; a
     // new session has nothing to fork, and a small model answers alone.
@@ -741,8 +743,10 @@ export const register: Register = on => {
       note(now, `${facts}: small talk, he brings up his hobbies`)
       lastVisitAt = now
       lastHobbyAt = now
-      const line = `Off work, Snowbear builds ships in bottles and keeps a juniper. ${standing(bothOf(await loadHobbies($)))} Snowbear can show them.`
-      await appear($, line, rules.stay * 1000, { kind: 'hobby', offer: ['ship', 'tree'] })
+      const onIt = onNow(await loadHobbies($))
+      const canShow = onIt.show.length > 0
+      const line = `Off work, Snowbear builds ships in bottles and keeps a juniper, one at a time. ${onIt.text}${canShow ? ' Snowbear can show it.' : ''}`
+      await appear($, line, rules.stay * 1000, { kind: 'hobby', offer: canShow ? [onIt.hobby] : [] })
     } else {
       const blocks = [
         strain >= rules.troubleAt ? `trouble, but he came less than ${num(rules.troubleGap)} min ago` : '',
