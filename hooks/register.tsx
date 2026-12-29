@@ -184,7 +184,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.17.0'
+const VERSION = '0.17.4'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
