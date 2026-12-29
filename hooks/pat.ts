@@ -50,4 +50,11 @@ export const PATTED = [
   'Pat received. Morale has improved.',
   'Snowbear allows it. Once more is also allowed.',
   'Snowbear will remember this kindness.',
+  // From the self-serve app's Snowbear.
+  'Good pat. Snowbear will allow another.',
+  'Snowbear has been patted. Morale is adequate.',
+  'Pat received. Work continues.',
+  'Snowbear is not a pet. Snowbear did not say stop.',
+  'That was the correct ear.',
+  'Thank you for the head pat.',
 ] as const

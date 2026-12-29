@@ -35,7 +35,8 @@ test('a click on his head is a pat, and he likes it', async ($, on) => {
   const bear = (await ui.findAll({ type: 'Svg' }))[0]
   expect(bear.props.alt).toBe('Snowbear, a polar bear, being patted on the head, eyes closed, happy')
   expect(bear.props.source).toContain('class="pat"')
-  expect(PATTED).toContain((await ui.find({ type: 'Text', text: /Snowbear|Pat|Morale/ }))?.text.replace(/ ?$/, ''))
+  const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text.replace(/ ?$/, ''))
+  expect(texts.some(t => (PATTED as readonly string[]).includes(t))).toBe(true)
   // What he was showing stays: his hobby drawings are still there.
   expect((await ui.findAll({ type: 'Svg' })).length).toBe(before.length)
   const said = (await ui.find({ type: 'Text', text: /Snowbear|Pat|Morale/ }))?.text
