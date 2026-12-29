@@ -288,11 +288,33 @@ async function helpWithBugs($: EngineInterface): Promise<void> {
   await $.prompt.submit({ text: AXE_PROMPT, consent: "Pressed Help on Snowbear's axe visit" })
 }
 
+/** Pat lines dealt like a deck: each one once, in a shuffled order, before any comes again. */
+let patDeck: string[] = []
+let lastPat = ''
+
+function nextPat(): string {
+  if (patDeck.length === 0) {
+    patDeck = [...PATTED]
+    for (let i = patDeck.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[patDeck[i], patDeck[j]] = [patDeck[j], patDeck[i]]
+    }
+    // No line twice in a row across a reshuffle.
+    if (patDeck.length > 1 && patDeck[patDeck.length - 1] === lastPat) {
+      patDeck.unshift(patDeck.pop() as string)
+    }
+  }
+
+  lastPat = patDeck.pop() ?? PATTED[0]
+
+  return lastPat
+}
+
 /** A pat on the head: he keeps what he was showing, says he liked it, and looks it. */
 async function patBear($: EngineInterface): Promise<void> {
   const was = await read($, visit)
   const { line: _line, seq: _seq, ...rest } = was ?? { line: '', seq: 0 }
-  await appear($, pick(PATTED), ANSWER_STAY_MS, { ...rest, kind: rest.kind ?? 'moment', patted: true })
+  await appear($, nextPat(), ANSWER_STAY_MS, { ...rest, kind: rest.kind ?? 'moment', patted: true })
   const pattedSeq = seq
 
   // The happy face lasts a moment; his line stays.
