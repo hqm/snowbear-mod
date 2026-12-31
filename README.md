@@ -27,7 +27,8 @@ Unprompted, he brings them up only for a due update, and only in a lull. When th
 - **Pat him.** Click his drawing whenever he is up and you pat him on the head: his eyes close, he smiles and blushes, a hand pats his head and two hearts rise for two seconds, then he is himself again. He says something like "Snowbear accepts the pat." Whatever he was showing stays. In the terminal, a Pat button does the same.
 - **The axe.** When very many things go wrong at once (twice the strain that brings his ordinary trouble visit), he comes holding his axe and offers to help, at most once every 150 days, so a couple of times a year at most. Pressing Help sends Claude a prompt, in his name, to take stock of every error in the session, find the root causes and fix them one at a time. `/snowbear set axe <days>` changes the gap; 0 means never.
 - **Christmas.** From December 22 to 26 (local date) he wears a Santa hat and costume reindeer antlers whenever he appears, and once a day the first turn to end brings him with a tray of cookies (sugar stars and gingerbread bears) and a Take one button.
-- **New Year's Eve.** On December 31, and the small hours after midnight, he wears a striped party hat with confetti falling around him. Once that night, the first turn to end brings him with a banner for the new year, bunting, streamers and confetti. After midnight his line says the new year has come. `/snowbear set festive 0` turns off the Christmas and New Year's things.
+- **New Year's Eve.** On December 31, and the small hours after midnight, he wears a striped party hat with confetti falling around him. Once that night, the first turn to end brings him with a banner for the new year, bunting, streamers and confetti. After midnight his line says the new year has come. `/snowbear set festive 0` turns off the Christmas, New Year's, Diwali and Holi things.
+- **Diwali and Holi.** For Diwali he wears a marigold garland and holds a lit diya with a flickering flame. For Holi he comes covered in coloured powder, with a few puffs of colour in the air. Each is worn whenever he appears that day and the day before, since calendars differ by a day. The dates follow the Hindu lunar calendar, so they are listed in `hooks/moments.ts`, through 2031.
 
 ## His rules, and changing them
 
@@ -54,7 +55,7 @@ Unprompted, he brings them up only for a due update, and only in a lull. When th
 | `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
 | `mint` | 2 | days, at least, between evenings he offers a pink Canada mint; 0 for never |
 | `axe` | 150 | days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never |
-| `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none |
+| `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26, a party hat and confetti on New Year's Eve, a marigold garland and diya for Diwali, and colour for Holi; 0 for none |
 
 Only a prompt the person sends dismisses him; a turn started by a background task, another session or a schedule leaves him up.
 

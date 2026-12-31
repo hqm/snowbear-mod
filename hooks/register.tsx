@@ -17,14 +17,18 @@ import {
   cookiesSvg,
   dayNumber,
   dayOf,
+  isDiwali,
   isFestive,
+  isHoli,
   isMintDue,
   mintsSvg,
   isNewYearsEve,
   newYearLine,
   newYearOf,
   newYearSvg,
+  withDiwali,
   withHat,
+  withHoli,
   withAxe,
   withPartyHat,
   isLate,
@@ -110,7 +114,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   hobbyEvery: { name: 'hobby-every', min: 1, max: 365, help: 'days, about, between hobby updates, give or take 15 percent' },
   hobbyRest: { name: 'hobby-rest', min: 0, max: 365, help: 'days, about, he rests after finishing a ship before starting a new juniper' },
   axe: { name: 'axe', min: 0, max: 3650, help: 'days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never' },
-  festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none" },
+  festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, a party hat and confetti on New Year's Eve, a marigold garland and diya for Diwali, and colour for Holi; 0 for none" },
   mint: { name: 'mint', min: 0, max: 365, help: 'days, at least, between evenings he offers a pink Canada mint; 0 for never' },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
@@ -177,7 +181,7 @@ function describe(r: Rules): string {
     r.mint === 0 ? '' : ` In the evening, from 5pm, he offers a pink Canada mint, at most once every ${num(r.mint)} day${r.mint === 1 ? '' : 's'}.`
   const festive =
     r.festive >= 1
-      ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti."
+      ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti. For Diwali he wears a marigold garland and brings a lit diya, and for Holi he comes covered in colour."
       : ''
   const axe =
     r.axe === 0
@@ -195,7 +199,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.18.1'
+const VERSION = '0.19.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -887,8 +891,27 @@ export const register: Register = on => {
     const { Svg } = $.ui.resolve(e)
     const drawnAt = await $.clock.now()
     const isFestiveOn = (await loadRules($)).festive >= 1
-    const hat = !isFestiveOn ? undefined : isFestive(drawnAt) ? 'santa' : isNewYearsEve(drawnAt) ? 'party' : undefined
-    const hatted = hat === 'santa' ? withHat(BEAR) : hat === 'party' ? withPartyHat(BEAR) : BEAR
+    const hat = !isFestiveOn
+      ? undefined
+      : isFestive(drawnAt)
+        ? 'santa'
+        : isNewYearsEve(drawnAt)
+          ? 'party'
+          : isDiwali(drawnAt)
+            ? 'diwali'
+            : isHoli(drawnAt)
+              ? 'holi'
+              : undefined
+    const hatted =
+      hat === 'santa'
+        ? withHat(BEAR)
+        : hat === 'party'
+          ? withPartyHat(BEAR)
+          : hat === 'diwali'
+            ? withDiwali(BEAR)
+            : hat === 'holi'
+              ? withHoli(BEAR)
+              : BEAR
     const dressed =
       here.axe === true && here.patted !== true
         ? 'Snowbear, a polar bear, holding an axe'
@@ -896,7 +919,11 @@ export const register: Register = on => {
           ? 'Snowbear, a polar bear, in a Santa hat and reindeer antlers'
           : hat === 'party'
             ? 'Snowbear, a polar bear, in a party hat, with confetti'
-            : 'Snowbear, a polar bear'
+            : hat === 'diwali'
+              ? 'Snowbear, a polar bear, in a marigold garland, with a lit diya for Diwali'
+              : hat === 'holi'
+                ? 'Snowbear, a polar bear, covered in Holi colours'
+                : 'Snowbear, a polar bear'
     const face = here.patted === true ? patted(hatted) : here.axe === true ? withAxe(BEAR) : hatted
     const alt = here.patted === true ? `${dressed}, being patted on the head, eyes closed, happy` : dressed
     const pictures = (here.show ?? []).map(p => (

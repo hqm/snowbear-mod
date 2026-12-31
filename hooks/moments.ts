@@ -309,6 +309,70 @@ ${confetti(10, 76, 100, 20, 14, 1)}
 </svg>`
 }
 
+/** Local date as month-day, for the holiday tables. */
+const monthDay = (now: number): string => {
+  const d = new Date(now)
+
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Diwali and Holi follow the Hindu lunar calendar, so their dates are listed.
+ * Each lists the two days calendars differ over (the main day and the eve), and
+ * he dresses for both. The tables run to 2031.
+ */
+const DIWALI_DAYS = new Set([
+  '2027-10-28', '2027-10-29', '2028-10-16', '2028-10-17', '2029-11-04', '2029-11-05',
+  '2030-10-25', '2030-10-26', '2031-11-13', '2031-11-14',
+])
+const HOLI_DAYS = new Set([
+  '2027-03-22', '2027-03-23', '2028-03-10', '2028-03-11', '2029-02-28', '2029-03-01',
+  '2030-03-19', '2030-03-20', '2031-03-09', '2031-03-10',
+])
+
+export const isDiwali = (now: number): boolean => DIWALI_DAYS.has(monthDay(now))
+export const isHoli = (now: number): boolean => HOLI_DAYS.has(monthDay(now))
+
+/** A marigold garland across his chest and a lit diya between his paws, in the bear's coordinates. */
+export const DIWALI = (() => {
+  const flowers = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12
+    const x = (1 - t) ** 2 * 226 + 2 * (1 - t) * t * 300 + t ** 2 * 374
+    const y = (1 - t) ** 2 * 196 + 2 * (1 - t) * t * 248 + t ** 2 * 196
+    const fill = i % 2 === 0 ? '#f97316' : '#facc15'
+
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${fill}" stroke="#111827" stroke-width="2.5"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="#b45309"/>`
+  }).join('')
+
+  return `<style>.flame{transform-origin:304px 268px;animation:flicker 1.4s ease-in-out infinite}
+@keyframes flicker{0%,100%{transform:scale(1) rotate(0)}30%{transform:scale(1.08,.94) rotate(-4deg)}60%{transform:scale(.94,1.08) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){.flame{animation:none}}</style>
+<g>${flowers}</g>
+<g>
+<path d="M 304,268 C 296,258 300,246 306,238 C 312,248 316,258 304,268 Z" class="flame" fill="#fbbf24" stroke="#111827" stroke-width="3" stroke-linejoin="round"/>
+<path d="M 274,270 Q 300,276 330,268 L 338,264 Q 334,288 300,290 Q 278,290 274,270 Z" fill="#c2410c" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+<path d="M 284,276 Q 300,280 318,276" fill="none" stroke="#fdba74" stroke-width="2.5" stroke-linecap="round"/>
+</g>`
+})()
+
+export const withDiwali = (bear: string): string => bear.replace(/<\/svg>\s*$/, `${DIWALI}</svg>`)
+
+/** Holi colour: powder on his fur and a few puffs in the air, none over his eyes or nose. */
+export const HOLI = (() => {
+  const smudge = (cx: number, cy: number, r: number, fill: string): string =>
+    `<g fill="${fill}" opacity="0.8"><circle cx="${cx}" cy="${cy}" r="${r}"/><circle cx="${cx + r * 0.7}" cy="${cy - r * 0.4}" r="${r * 0.6}"/><circle cx="${cx - r * 0.6}" cy="${cy + r * 0.5}" r="${r * 0.5}"/></g>`
+  const puff = (cx: number, cy: number, fill: string): string =>
+    `<g class="puff" fill="${fill}"><circle cx="${cx}" cy="${cy}" r="3"/><circle cx="${cx + 6}" cy="${cy - 3}" r="2"/><circle cx="${cx - 5}" cy="${cy + 4}" r="1.6"/><circle cx="${cx + 3}" cy="${cy + 6}" r="1.3"/></g>`
+
+  return `<style>.puff{animation:drift 3.5s ease-in-out infinite}.puff:nth-of-type(2n){animation-delay:1.2s}
+@keyframes drift{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.puff{animation:none}}</style>
+${smudge(254, 172, 10, '#ec4899')}${smudge(336, 118, 9, '#22c55e')}${smudge(344, 178, 8, '#3b82f6')}${smudge(240, 228, 11, '#facc15')}${smudge(330, 252, 10, '#a855f7')}${smudge(270, 118, 7, '#f97316')}
+${puff(200, 140, '#ec4899')}${puff(398, 150, '#22c55e')}${puff(204, 196, '#3b82f6')}${puff(396, 206, '#facc15')}${puff(300, 284, '#a855f7')}`
+})()
+
+export const withHoli = (bear: string): string => bear.replace(/<\/svg>\s*$/, `${HOLI}</svg>`)
+
 /** A wood axe, its handle under his right paw and its head over his shoulder, in the bear's coordinates. */
 export const AXE = `<g>
 <path d="M 352,284 L 400,142" stroke="#111827" stroke-width="13" stroke-linecap="round"/>

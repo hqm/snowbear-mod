@@ -1,7 +1,7 @@
 // @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { isFestive, isNewYearsEve, newYearOf } from '../hooks/moments'
+import { isDiwali, isFestive, isHoli, isNewYearsEve, newYearOf } from '../hooks/moments'
 
 const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as const
 const at = (month: number, day: number, hour = 14, year = 2026) => new Date(year, month - 1, day, hour).getTime()
@@ -136,4 +136,37 @@ test('a celebration that starts after midnight says the new year has come', asyn
   const newYear = await turn($, 1)
   expect(newYear.line).toMatch(/^It is 2027\. Snowbear stayed up\. Happy new year\./)
   await newYear.ui.unmount()
+})
+
+test('for Diwali he wears a marigold garland and brings a diya; for Holi he comes covered in colour', async ($, on) => {
+  expect(isDiwali(at(10, 29, 20, 2027))).toBe(true)
+  expect(isDiwali(at(10, 28, 9, 2027))).toBe(true)
+  expect(isDiwali(at(10, 30, 9, 2027))).toBe(false)
+  expect(isHoli(at(3, 1, 12, 2029))).toBe(true)
+  expect(isHoli(at(3, 2, 12, 2029))).toBe(false)
+
+  const clock = mock.clock(on, { now: at(10, 29, 14, 2027) })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0, late: 24, mint: 0 } }
+  engine(on, kept)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const bear = async (): Promise<string | undefined> => {
+    await $.command.run({ command: 'snowbear', args: '' })
+    const ui = await $.ui.mount(ABOVE)
+    const alt = (await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)[0]
+    await ui.unmount()
+
+    return alt
+  }
+
+  expect(await bear()).toBe('Snowbear, a polar bear, in a marigold garland, with a lit diya for Diwali')
+
+  await clock.advance(at(3, 22, 14, 2028) - at(10, 29, 14, 2027) - 11 * 86_400_000)
+  expect(await bear()).toBe('Snowbear, a polar bear, covered in Holi colours')
+
+  await clock.advance(5 * 86_400_000)
+  expect(await bear()).toBe('Snowbear, a polar bear')
+
+  kept.rules = { chance: 0, lull: 0, late: 24, mint: 0, festive: 0 }
+  await clock.advance(at(10, 17, 14, 2028) - at(3, 16, 14, 2028))
+  expect(await bear()).toBe('Snowbear, a polar bear')
 })
