@@ -13,9 +13,11 @@ export type Tally = {
   newYear: number
   /** When he last brought the axe, so it stays rare. */
   axeAt: number
+  /** The local day number (see `dayNumber`) he last offered a mint, so it is every couple of days. */
+  mintDay: number
 }
 
-export const NO_TALLY: Tally = { cocoaNight: '', cookieDay: '', newYear: 0, axeAt: 0 }
+export const NO_TALLY: Tally = { cocoaNight: '', cookieDay: '', newYear: 0, axeAt: 0, mintDay: 0 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -28,7 +30,13 @@ export function tallyFrom(kept: unknown): Tally {
 
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-  return { cocoaNight: text(k.cocoaNight), cookieDay: text(k.cookieDay), newYear: count(k.newYear), axeAt: count(k.axeAt) }
+  return {
+    cocoaNight: text(k.cocoaNight),
+    cookieDay: text(k.cookieDay),
+    newYear: count(k.newYear),
+    axeAt: count(k.axeAt),
+    mintDay: count(k.mintDay),
+  }
 }
 
 /** The night a moment belongs to: 11pm and 2am of one night are the same night. */
@@ -78,6 +86,50 @@ export const COCOA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 1
 <rect x="45" y="32" width="8" height="6" rx="2" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(-12 49 35)"/>
 <rect x="58" y="31" width="8" height="6" rx="2" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(10 62 34)"/>
 </svg>`
+
+/** The local day as a count of days, so days apart can be subtracted. */
+export const dayNumber = (now: number): number => {
+  const d = new Date(now)
+
+  return Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000)
+}
+
+/** Evening, by local time: from 5pm until `lateHour`, when cocoa takes over. */
+export const isEvening = (now: number, lateHour: number): boolean => {
+  const hour = new Date(now).getHours()
+
+  return hour >= 17 && hour < Math.min(lateHour, 23)
+}
+
+/** Whether a mint is due: in the evening, `everyDays` days at least since the last. 0 is never. */
+export const isMintDue = (now: number, lastMintDay: number, everyDays: number, lateHour: number): boolean =>
+  everyDays > 0 && isEvening(now, lateHour) && (lastMintDay === 0 || dayNumber(now) - lastMintDay >= everyDays)
+
+export const MINT_LINES = [
+  'Evening. Snowbear brought a dish of pink Canada mints. Wintergreen. Take one.',
+  'Snowbear has pink Canada mints. They are chalky. That is how they should be.',
+  'It is evening. Snowbear found the pink mints. Snowbear only had one. Two.',
+  'A pink Canada mint, for the evening. Snowbear keeps them for this.',
+]
+
+export const MINT_TAKEN = [
+  'Snowbear also has one. Wintergreen. A quiet crunch.',
+  'One mint taken. The dish is still mostly mints.',
+  'Snowbear will keep the rest for another evening. Most of the rest.',
+]
+
+/** A small dish of pink Canada mints; `isTaken` leaves one gone, with a little pink dust. */
+export function mintsSvg(isTaken: boolean): string {
+  const mint = (cx: number, cy: number): string =>
+    `<ellipse cx="${cx}" cy="${cy + 3}" rx="13" ry="7" fill="#e879a9" stroke="#111827" stroke-width="2"/><ellipse cx="${cx}" cy="${cy}" rx="13" ry="7" fill="#fbcfe8" stroke="#111827" stroke-width="2"/><ellipse cx="${cx}" cy="${cy}" rx="8" ry="4" fill="none" stroke="#f9a8d4" stroke-width="1.6"/>`
+  const dust = '<circle cx="70" cy="51" r="1.5" fill="#f472b6"/><circle cx="76" cy="49" r="1.2" fill="#f472b6"/><circle cx="74" cy="54" r="1.1" fill="#f472b6"/>'
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">
+<ellipse cx="60" cy="68" rx="52" ry="20" fill="#e2e8f0" stroke="#111827" stroke-width="3"/>
+<ellipse cx="60" cy="64" rx="42" ry="13" fill="#f8fafc"/>
+${mint(50, 50)}${isTaken ? dust : mint(73, 50)}${mint(61, 39)}${mint(37, 62)}${mint(83, 62)}${mint(60, 67)}
+</svg>`
+}
 
 /** The days around Christmas, by local date: three before, the day, and one after. */
 export const isFestive = (now: number): boolean => {

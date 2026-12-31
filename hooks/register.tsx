@@ -8,13 +8,18 @@ import { giftLine, giftSvg, shipName, shipToGive } from './hobbies'
 import {
   AXE_PROMPT,
   COCOA,
+  MINT_LINES,
+  MINT_TAKEN,
   TAKEN,
   axeLine,
   cocoaLine,
   cookieLine,
   cookiesSvg,
+  dayNumber,
   dayOf,
   isFestive,
+  isMintDue,
+  mintsSvg,
   isNewYearsEve,
   newYearLine,
   newYearOf,
@@ -68,6 +73,8 @@ type Rules = {
   festive: number
   /** Days, at least, between visits with the axe when many things go wrong; 0: never. */
   axe: number
+  /** Days, at least, between evenings he offers a pink Canada mint; 0: never. */
+  mint: number
 }
 
 const DEFAULTS: Rules = {
@@ -86,6 +93,7 @@ const DEFAULTS: Rules = {
   late: 23,
   festive: 1,
   axe: 150,
+  mint: 2,
 }
 
 /** Each rule's name as typed, its range, and what it means. */
@@ -103,6 +111,7 @@ const RULE_SPECS: Record<keyof Rules, { name: string; min: number; max: number; 
   hobbyRest: { name: 'hobby-rest', min: 0, max: 365, help: 'days, about, he rests after finishing a ship before starting a new juniper' },
   axe: { name: 'axe', min: 0, max: 3650, help: 'days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never' },
   festive: { name: 'festive', min: 0, max: 1, help: "1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none" },
+  mint: { name: 'mint', min: 0, max: 365, help: 'days, at least, between evenings he offers a pink Canada mint; 0 for never' },
   late: { name: 'late', min: 0, max: 24, help: 'hour (local) from which he brings cocoa once a night when you work late; 24 is never' },
 }
 const RULE_KEYS = Object.keys(RULE_SPECS) as (keyof Rules)[]
@@ -164,6 +173,8 @@ function describe(r: Rules): string {
   const hobbies = `Off work, Snowbear keeps a juniper bonsai and builds ships in bottles, one at a time: the juniper until it is grown, then a ship until it is finished, then about ${num(r.hobbyRest)} days of rest, then a new juniper. ${updates} He also talks about them during small talk.`
 
   const cocoa = r.late >= 24 ? '' : ` When you work past ${num(r.late)}:00, he brings cocoa, once a night.`
+  const mint =
+    r.mint === 0 ? '' : ` In the evening, from 5pm, he offers a pink Canada mint, at most once every ${num(r.mint)} day${r.mint === 1 ? '' : 's'}.`
   const festive =
     r.festive >= 1
       ? " From December 22 to 26 he wears a Santa hat and brings cookies once a day. On New Year's Eve he wears a party hat and brings confetti."
@@ -174,7 +185,7 @@ function describe(r: Rules): string {
       : ` When very many things go wrong (strain ${num(r.troubleAt * 2)}), he comes with his axe and offers to help, at most once every ${num(r.axe)} days.`
   const counts = ' When he has finished a ship and you get through a rough stretch, he gives it to you.'
 
-  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${festive}${axe}${counts} Snowbear always comes when called with /snowbear.`
+  return `${good} ${bad} He stays ${stay}, or until the next prompt or Bye, Snowbear, whichever is first. ${hobbies}${cocoa}${mint}${festive}${axe}${counts} Snowbear always comes when called with /snowbear.`
 }
 
 const settingsList = (r: Rules): string =>
@@ -184,7 +195,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.17.4'
+const VERSION = '0.18.0'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -297,7 +308,7 @@ function nextPat(): string {
     patDeck = [...PATTED]
     for (let i = patDeck.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1))
-      ;[patDeck[i], patDeck[j]] = [patDeck[j], patDeck[i]]
+      ;[patDeck[i], patDeck[j]] = [patDeck[j] as string, patDeck[i] as string]
     }
     // No line twice in a row across a reshuffle.
     if (patDeck.length > 1 && patDeck[patDeck.length - 1] === lastPat) {
@@ -684,6 +695,8 @@ export const register: Register = on => {
     const isNewYear = !isAxe && rules.festive >= 1 && isNewYearsEve(now) && tally.newYear !== newYearOf(now)
     // Late at night, once a night across sessions, he brings cocoa; a celebration first, cocoa next turn.
     const isCocoa = !isAxe && !isCookies && !isNewYear && isLate(now, rules.late) && tally.cocoaNight !== nightOf(now)
+    // In the evening, every couple of days across sessions, a pink Canada mint.
+    const isMint = !isAxe && !isCookies && !isNewYear && !isCocoa && isMintDue(now, tally.mintDay, rules.mint, rules.late)
 
     if (isAxe) {
       tally.axeAt = now
@@ -701,7 +714,11 @@ export const register: Register = on => {
       tally.cocoaNight = nightOf(now)
     }
 
-    if (isAxe || isCocoa || isCookies || isNewYear) {
+    if (isMint) {
+      tally.mintDay = dayNumber(now)
+    }
+
+    if (isAxe || isCocoa || isCookies || isNewYear || isMint) {
       await $.store.set(TALLY_KEY, tally)
     }
 
@@ -750,6 +767,12 @@ export const register: Register = on => {
       note(now, `${facts}: it is late, he brings cocoa`)
       lastVisitAt = now
       await appear($, cocoaLine(strain >= rules.troubleAt / 2, pick), 0, { kind: 'moment', picture: 'cocoa' })
+    } else if (isMint) {
+      // A ship he would have given waits for the next good turn.
+      wasInTrouble = wasInTrouble || gift !== undefined
+      note(now, `${facts}: it is evening, he offers a pink Canada mint`)
+      lastVisitAt = now
+      await appear($, pick(MINT_LINES), 0, { kind: 'moment', picture: 'mints', treat: true })
     } else if (strain >= rules.troubleAt && quietFor >= rules.troubleGap * 60_000) {
       note(now, `${facts}: trouble, he comes`)
       lastVisitAt = now
@@ -816,7 +839,15 @@ export const register: Register = on => {
 
     const treat =
       here.treat === true ? (
-        <Button key="cookie" label="Take one" onPress={() => appear($, pick(TAKEN), ANSWER_STAY_MS, { kind: 'moment', picture: 'cookie-taken' })} />
+        <Button
+          key="take"
+          label="Take one"
+          onPress={() =>
+            here.picture === 'mints'
+              ? appear($, pick(MINT_TAKEN), ANSWER_STAY_MS, { kind: 'moment', picture: 'mint-taken' })
+              : appear($, pick(TAKEN), ANSWER_STAY_MS, { kind: 'moment', picture: 'cookie-taken' })
+          }
+        />
       ) : null
 
     const help = here.axe === true ? <Button key="axe-help" label="Help" onPress={() => helpWithBugs($)} /> : null
@@ -864,6 +895,14 @@ export const register: Register = on => {
           key={here.picture}
           source={cookiesSvg(here.picture === 'cookie-taken')}
           alt={here.picture === 'cookies' ? 'A tray of Christmas cookies' : 'A tray of Christmas cookies, one gone'}
+          width={84}
+          height={70}
+        />
+      ) : here.picture === 'mints' || here.picture === 'mint-taken' ? (
+        <Svg
+          key={here.picture}
+          source={mintsSvg(here.picture === 'mint-taken')}
+          alt={here.picture === 'mints' ? 'A dish of pink Canada mints' : 'A dish of pink Canada mints, one gone'}
           width={84}
           height={70}
         />

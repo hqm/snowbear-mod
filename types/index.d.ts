@@ -11,10 +11,17 @@ export type Visit = {
   patted?: boolean
   /** He holds his axe and offers to help with the bugs, as a button. */
   axe?: boolean
-  /** He offers the tray of cookies, as a button. */
+  /** He offers what he brought (the cookies or the mints), as a button. */
   treat?: boolean
-  /** A small drawing he brings: cocoa, cookies, a New Year's banner, or the ships he gave. */
-  picture?: 'cocoa' | 'cookies' | 'cookie-taken' | { newYear: number } | { gifts: { number: number; name: string; at: number }[] }
+  /** A small drawing he brings: cocoa, cookies, mints, a New Year's banner, or the ships he gave. */
+  picture?:
+    | 'cocoa'
+    | 'cookies'
+    | 'cookie-taken'
+    | 'mints'
+    | 'mint-taken'
+    | { newYear: number }
+    | { gifts: { number: number; name: string; at: number }[] }
 }
 
 declare module 'claude-code' {

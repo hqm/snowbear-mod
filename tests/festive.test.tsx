@@ -49,7 +49,7 @@ test('around Christmas he wears a Santa hat and brings cookies once a day', asyn
   const first = await turn($, 1)
   expect(first.line).toMatch(/cookies/)
   expect(first.alts).toEqual(['Snowbear, a polar bear, in a Santa hat and reindeer antlers', 'A tray of Christmas cookies'])
-  await first.ui.press({ key: 'cookie' })
+  await first.ui.press({ key: 'take' })
   expect((await first.ui.find({ type: 'Text', text: /\w/ }))?.text).toMatch(/Snowbear|cookie/)
   expect((await first.ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A tray of Christmas cookies, one gone')
   await first.ui.unmount()

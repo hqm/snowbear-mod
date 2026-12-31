@@ -1,7 +1,7 @@
 // @ts-nocheck: the events below carry only the fields the mod reads, not each event's full input.
 import { expect, mock, test } from 'claude-code/testing'
 
-import { isLate, nightOf } from '../hooks/moments'
+import { MINT_TAKEN, dayNumber, isEvening, isLate, isMintDue, nightOf } from '../hooks/moments'
 
 const ABOVE = { plugin: 'snowbear', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as const
 
@@ -73,4 +73,52 @@ test('he does not announce counts of what got done', async ($, on) => {
 
   await turn($, 1)
   expect((await shown($)).line).toBeUndefined()
+})
+
+test('in the evening, every couple of days, he offers a pink Canada mint', async ($, on) => {
+  const at = (day: number, h: number, m = 0) => new Date(2027, 0, day, h, m).getTime()
+  expect(isEvening(at(5, 17, 30), 23)).toBe(true)
+  expect(isEvening(at(5, 16, 59), 23)).toBe(false)
+  expect(isEvening(at(5, 23, 10), 23)).toBe(false)
+  expect(isEvening(at(5, 21), 21)).toBe(false)
+  expect(isMintDue(at(5, 19), dayNumber(at(4, 19)), 2, 23)).toBe(false)
+  expect(isMintDue(at(6, 19), dayNumber(at(4, 19)), 2, 23)).toBe(true)
+  expect(isMintDue(at(6, 19), 0, 0, 23)).toBe(false)
+
+  const clock = mock.clock(on, { now: at(5, 14) })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0 } }
+  engine(on, kept)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // Afternoon: no mint.
+  await turn($, 1)
+  expect((await shown($)).line).toBeUndefined()
+
+  // Evening: the first turn to end brings the dish, and Take one takes one.
+  await clock.advance(5 * 3_600_000)
+  await turn($, 2)
+  const ui = await $.ui.mount(ABOVE)
+  expect((await ui.find({ type: 'Text', text: /Snowbear/ }))?.text).toMatch(/mint/)
+  expect((await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A dish of pink Canada mints')
+  await ui.press({ key: 'take' })
+  expect(MINT_TAKEN).toContain((await ui.find({ type: 'Text', text: /\./ }))?.text.trim())
+  expect((await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A dish of pink Canada mints, one gone')
+  await ui.unmount()
+
+  // The same evening and the next: none.
+  await $.prompt.submit({ text: 'thanks', wait: false, origin: { kind: 'composer' } })
+  await clock.advance(3_600_000)
+  await turn($, 3)
+  expect((await shown($)).line).toBeUndefined()
+  await clock.advance(24 * 3_600_000)
+  await turn($, 4)
+  expect((await shown($)).line).toBeUndefined()
+
+  // Two days on, in the evening, another.
+  await clock.advance(24 * 3_600_000)
+  await turn($, 5)
+  expect((await shown($)).line).toMatch(/mint/)
+
+  const rules = await $.command.run({ command: 'snowbear', args: 'rules' })
+  expect(rules.text).toMatch(/In the evening, from 5pm, he offers a pink Canada mint, at most once every 2 days\./)
 })

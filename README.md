@@ -22,6 +22,7 @@ Unprompted, he brings them up only for a due update, and only in a lull. When th
 ## Small kindnesses
 
 - **Cocoa, when you work late.** After 11pm (local time; until 5am), the first turn to end brings him with a mug of cocoa and a line about it, once a night across all sessions. He stays until your next prompt. Set the hour with `/snowbear set late <hour>`; 24 is never.
+- **A pink Canada mint, in the evening.** From 5pm until the cocoa hour, the first turn to end brings him with a small dish of pink Canada mints and a Take one button, at most once every 2 days across all sessions. `/snowbear set mint <days>` changes the gap; 0 means never.
 - **He gives you a ship.** When Snowbear finishes a ship in a bottle, he keeps it for the right day. That day is when you get through a rough stretch: the work went badly enough for him to step in, and then a turn goes well. He hands you the ship, named after what you just got through (the model picks the name, such as The Flaky Test), on a stand with a name plate. `/snowbear shelf` shows the ships he has given you. A ship comes about once a year and a half, so this is rare.
 - **Pat him.** Click his drawing whenever he is up and you pat him on the head: his eyes close, he smiles and blushes, a hand pats his head and two hearts rise for two seconds, then he is himself again. He says something like "Snowbear accepts the pat." Whatever he was showing stays. In the terminal, a Pat button does the same.
 - **The axe.** When very many things go wrong at once (twice the strain that brings his ordinary trouble visit), he comes holding his axe and offers to help, at most once every 150 days, so a couple of times a year at most. Pressing Help sends Claude a prompt, in his name, to take stock of every error in the session, find the root causes and fix them one at a time. `/snowbear set axe <days>` changes the gap; 0 means never.
@@ -51,6 +52,7 @@ Unprompted, he brings them up only for a due update, and only in a lull. When th
 | `hobby-every` | 42 | days, about, between hobby updates, give or take 15 percent |
 | `hobby-rest` | 30 | days, about, he rests after finishing a ship before starting a new juniper |
 | `late` | 23 | hour (local) from which he brings cocoa once a night when you work late; 24 is never |
+| `mint` | 2 | days, at least, between evenings he offers a pink Canada mint; 0 for never |
 | `axe` | 150 | days, at least, between visits with his axe when things go very wrong (twice the trouble strain); 0 for never |
 | `festive` | 1 | 1 for a Santa hat and a daily tray of cookies from December 22 to 26, and a party hat and confetti on New Year's Eve; 0 for none |
 
@@ -58,7 +60,7 @@ Only a prompt the person sends dismisses him; a turn started by a background tas
 
 The settings are kept in the mod's store, which all sessions share: a change applies in every session from its next turn and survives restarts.
 
-His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`; the cocoa and the holiday visits in `hooks/moments.ts`; the pat in `hooks/pat.ts`.
+His lines and the defaults are at the top of `hooks/register.tsx`; his hobbies, their lines and drawings are in `hooks/hobbies.ts`; the cocoa, the mints and the holiday visits in `hooks/moments.ts`; the pat in `hooks/pat.ts`.
 
 ## Install
 
