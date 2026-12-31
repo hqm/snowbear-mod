@@ -195,7 +195,7 @@ const HOW_TO_CHANGE = `To change a rule: /snowbear set <name> <value>. Also /sno
 
 const RULES_TOOL = 'mcp__snowbear__rules'
 /** Said by `/snowbear why`, so a session shows which copy it runs. Keep it with plugin.json's. */
-const VERSION = '0.18.0'
+const VERSION = '0.18.1'
 
 /**
  * The prompts a person sent. Any other (a background task's notification, a
@@ -466,7 +466,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'snowbear',
       description: 'Summon Snowbear, or ask him a question',
-      argumentHint: '[question | hobby | shelf | rules | why | set <name> <value> | more | less | reset]',
+      argumentHint: '[question | hobby | shelf | offer mint|cookies|cocoa | rules | why | set <name> <value> | more | less | reset]',
     })
     await $.tool.register({
       name: 'rules',
@@ -555,6 +555,25 @@ export const register: Register = on => {
       const line = await showHobbies($, verb === 'ship' || verb === 'tree' ? verb : undefined)
 
       return { text: line }
+    }
+
+    // On request he brings a treat now; it does not count against the ones he brings by himself.
+    if (verb === 'offer' && rest.length === 1) {
+      const what = rest[0]
+      const offered =
+        what === 'mint' || what === 'mints'
+          ? { line: pick(MINT_LINES), visit: { kind: 'moment', picture: 'mints', treat: true } as const }
+          : what === 'cookie' || what === 'cookies'
+            ? { line: cookieLine(await $.clock.now(), pick), visit: { kind: 'moment', picture: 'cookies', treat: true } as const }
+            : what === 'cocoa'
+              ? { line: cocoaLine(false, pick), visit: { kind: 'moment', picture: 'cocoa' } as const }
+              : undefined
+
+      if (offered !== undefined) {
+        await appear($, offered.line, ANSWER_STAY_MS, offered.visit)
+
+        return { text: offered.line }
+      }
     }
 
     if (verb === 'shelf' && rest.length === 0) {

@@ -122,3 +122,27 @@ test('in the evening, every couple of days, he offers a pink Canada mint', async
   const rules = await $.command.run({ command: 'snowbear', args: 'rules' })
   expect(rules.text).toMatch(/In the evening, from 5pm, he offers a pink Canada mint, at most once every 2 days\./)
 })
+
+test('/snowbear offer mint brings the dish now, and the evening one still comes', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2027, 0, 5, 10).getTime() })
+  const kept: Record<string, unknown> = { rules: { chance: 0, lull: 0 } }
+  engine(on, kept)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const offered = await $.command.run({ command: 'snowbear', args: 'offer mint' })
+  expect(offered.text).toMatch(/mint/)
+  const ui = await $.ui.mount(ABOVE)
+  expect((await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A dish of pink Canada mints')
+  await ui.press({ key: 'take' })
+  expect((await ui.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toContain('A dish of pink Canada mints, one gone')
+  await ui.unmount()
+  expect(kept.tally).toBeUndefined()
+
+  const cocoa = await $.command.run({ command: 'snowbear', args: 'offer cocoa' })
+  expect(cocoa.text).toMatch(/cocoa/)
+  expect((await shown($)).alts).toContain('A mug of cocoa with marshmallows')
+
+  await clock.advance(8 * 3_600_000)
+  await turn($, 1)
+  expect((await shown($)).line).toMatch(/mint/)
+})
